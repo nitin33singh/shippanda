@@ -1,6 +1,6 @@
 {
   "name": "shippanda",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Ship super intelligent quality code with fewer tokens and less money. Checks your coding agent's \"tests pass\" claims against what actually ran, catches copied code, leaked secrets and lint errors on every edit, and shows where your tokens go.",
   "type": "module",
   "bin": {
@@ -55,7 +55,9 @@
     "context",
     "codex",
     "pull-request",
-    "token-savings"
+    "token-savings",
+    "llm",
+    "mcp"
   ],
   "author": "Nitin Singh",
   "license": "MIT",

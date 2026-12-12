@@ -31,7 +31,7 @@ import { reviewBrief, reviewDiff } from "./handoff/review.js";
 import { currentReviewEvidence, parseReview, runReviewer, storeReview } from "./handoff/reviewResult.js";
 import { renderShip, shipDecision } from "./handoff/ship.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 
 const HELP = `shippanda ${VERSION}: ship super intelligent quality code with fewer tokens and less money
 

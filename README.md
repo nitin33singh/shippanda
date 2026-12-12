@@ -6,8 +6,8 @@
 
 <p align="center">
   <b>Ship super intelligent quality code with fewer tokens and less money.</b><br>
-  Your agent says it's done. The panda checks: real test runs, no copied code, no leaked keys,<br>
-  and a clear view of where your tokens go.
+  Your coding agent reuses what you already have, proves every "done" with real evidence,<br>
+  and carries a small task capsule instead of a huge transcript.
 </p>
 
 <p align="center">
@@ -20,11 +20,12 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/hero.svg" width="880" alt="Your agent says: all tests pass, build is green, done. ShipPanda finds: tests ran before the last edit, an AWS key left in src/config.ts, and formatInvoiceDate() copying toDisplayDate(). Not done: sent back to the agent.">
+  <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/hero.svg" width="880" alt="Super intelligent: reuses your code, checks your spec, gets a fresh second review. Quality code: tests after the last edit, no leaked keys, a real merge gate. Fewer tokens and less money: carry a one-thousand-token task capsule instead of a 160 thousand token transcript.">
 </p>
 
 <p align="center">
   <a href="#-try-it-in-30-seconds">Try it</a> ·
+  <a href="#-fewer-tokens-less-money">Save tokens</a> ·
   <a href="#-what-it-catches">What it catches</a> ·
   <a href="#-how-it-works">How it works</a> ·
   <a href="https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md">Guide</a>
@@ -32,13 +33,15 @@
 
 ---
 
-## 🤔 Sound familiar?
+## 🐼 Three promises, kept by rules
 
-The agent wraps up with a cheerful summary: *"✅ All tests pass and the build is green!"* You merge. **CI goes red.**
+Coding agents are fast, but they forget, repeat themselves and say "done" too early, and every long session costs more than it should. ShipPanda fixes that without asking the agent nicely: it checks the work and steers the session.
 
-The tests did run, and then the agent made *one small fix* and never ran them again. Or it ran a single test file. Or it piped the output through `tail` and read the wrong exit code. Meanwhile it quietly wrote a fourth date formatter, because it never looked for the three you already have.
-
-The agent wasn't lying. It just never checked. **ShipPanda does**, with plain rules and the evidence in your own logs and code.
+| | |
+|:---:|---|
+| 🧠<br>**Super intelligent** | Before writing anything, the agent is pointed to the functions and libraries you **already have**. Your spec's acceptance criteria (Spec Kit, OpenSpec, Kiro or your own) travel with the task, and a **fresh reviewer** judges the result from the diff, not from the agent's own story. |
+| ✅<br>**Quality code** | Every "tests pass" is checked against what **really ran after the last edit**. Copied code, leaked keys, lint and type errors go straight back to the agent while they're cheap to fix, and a **merge gate** holds the pull request until it's proven. |
+| 💸<br>**Fewer tokens, less money** | Every call re-sends the whole conversation. ShipPanda saves the task to a **~1k-token capsule**, so you can `/clear` and carry on lean instead of paying for a 160k transcript on every step. Fewer redo rounds, fewer failed CI runs, and `stats` shows where your money goes. |
 
 ## ⚡ Try it in 30 seconds
 
@@ -49,6 +52,22 @@ npx shippanda stats     # where do your tokens and money go?
 ```
 
 No account, no config, no API key. Nothing leaves your machine.
+
+## 💸 Fewer tokens, less money
+
+Long agent sessions get expensive: every single call re-sends the whole conversation. At 160k tokens of context, each step pays for 160k tokens of input, even to fix a typo.
+
+ShipPanda keeps the task, not the transcript:
+
+1. When the context gets large, the agent is asked once to save the task to a **capsule**, a small file in your repo with the goal, next steps and decisions. ShipPanda adds a map of the files it touched.
+2. You type `/clear`.
+3. The new session loads the capsule automatically, about a thousand tokens instead of the whole history, and carries on.
+
+Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
+
+**Before coding,** `shippanda capsule new --task "…"` also lists existing functions and installed libraries that match the task, so the agent starts from code it can reuse instead of exploring.
+
+Run `npx shippanda stats` to see what restarting would have saved on your own sessions. It replays them and charges every cost of a restart: saving the task, re-reading files, and rebuilding the prompt cache.
 
 ## 🎯 What it catches
 
@@ -66,22 +85,6 @@ No account, no config, no API key. Nothing leaves your machine.
 | 🔍 | **Changes nobody asked for** | Files the task doesn't explain are flagged for the reviewer. |
 
 Every verdict comes from evidence: ✅ **verified**, ❌ **contradicted**, ⚠️ **unverified**. ShipPanda **never gives a ✅ without proof.**
-
-## 💸 Start every session small
-
-Long agent sessions get expensive: every single call re-sends the whole conversation. At 160k tokens of context, each step pays for 160k tokens of input, even to fix a typo.
-
-ShipPanda keeps the task, not the transcript:
-
-1. When the context gets large, the agent is asked once to save the task to a **capsule**, a small file in your repo with the goal, next steps and decisions. ShipPanda adds a map of the files it touched.
-2. You type `/clear`.
-3. The new session loads the capsule automatically, about a thousand tokens instead of the whole history, and carries on.
-
-Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
-
-**Before coding,** `shippanda capsule new --task "…"` also lists existing functions and installed libraries that match the task, so the agent starts from code it can reuse instead of exploring.
-
-Run `npx shippanda stats` to see what restarting would have saved on your own sessions. It replays them and charges every cost of a restart: saving the task, re-reading files, and rebuilding the prompt cache.
 
 ## 📨 Hand off with proof
 
@@ -130,7 +133,7 @@ shippanda hook config    # paste the output into .claude/settings.json
 
 ```
 Agent claims (from its final message)
-  ❌ "All tests pass and the build is green."
+  ❌ "Tests pass."
       stale: last ran 13:58:40, before the last code change (14:07:12)
   ⚠️ "Typecheck is clean."
       no typecheck run found in the session log

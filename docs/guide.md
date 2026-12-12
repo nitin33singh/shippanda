@@ -42,7 +42,7 @@ shippanda verify --fail-on contradicted   # exit 1 if any claim is contradicted 
 ShipPanda verify · feat/rate-limit · 2 sessions · last code change 14:07:12 (session)
 
 Agent claims (from its final message)
-  ❌ "All tests pass and the build is green."
+  ❌ "Tests pass."
       stale: last ran 13:58:40, before the last code change (14:07:12)
   ⚠️ "Typecheck is clean."
       no typecheck run found in the session log
