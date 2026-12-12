@@ -37,7 +37,9 @@
     "url": "git+https://github.com/nitin33singh/shippanda.git"
   },
   "homepage": "https://github.com/nitin33singh/shippanda#readme",
-  "bugs": "https://github.com/nitin33singh/shippanda/issues",
+  "bugs": {
+    "url": "https://github.com/nitin33singh/shippanda/issues"
+  },
   "dependencies": {
     "ajv": "^8.20.0",
     "yaml": "^2.9.1"

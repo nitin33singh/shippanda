@@ -93,6 +93,14 @@ Works with Claude Code today. Requires Node.js 20+.
 
 Your session logs never leave your machine. ShipPanda prints commands with secrets redacted, and never prints your prompts or your commands' output.
 
+## Contributing
+
+Found a wrong verdict, or a tool ShipPanda doesn't know yet? Contributions of every size are welcome, from a bug report to a new feature. Start with [CONTRIBUTING.md](https://github.com/nitin33singh/shippanda/blob/main/CONTRIBUTING.md); everyone is expected to follow the [Code of Conduct](https://github.com/nitin33singh/shippanda/blob/main/CODE_OF_CONDUCT.md).
+
+## Like it?
+
+A ⭐ on GitHub or telling a friend helps more people find ShipPanda.
+
 ## License
 
-[MIT](https://github.com/nitin33singh/shippanda/blob/main/LICENSE). Bug reports and pull requests are welcome.
+[MIT](https://github.com/nitin33singh/shippanda/blob/main/LICENSE)

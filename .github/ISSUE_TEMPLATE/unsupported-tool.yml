@@ -1,0 +1,31 @@
+name: Unsupported tool
+description: ShipPanda doesn't recognize a test, lint, typecheck or build command, a task runner or a CI system
+labels: ["enhancement", "coverage"]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      description: e.g. "bazel test", "rake spec", "Earthly", ".travis.yml"
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Example commands
+      description: A few real-world commands, including ones that only run part of the suite (a single file or a filter).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Example output (optional)
+      description: The summary lines the tool prints when it passes and when it fails. This helps ShipPanda tell pass from fail.
+      render: text
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to add this myself (see CONTRIBUTING.md)

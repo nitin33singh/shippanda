@@ -1,0 +1,37 @@
+name: Wrong verdict
+description: ShipPanda said ✅, ❌ or ⚠️ and it should have said something else
+labels: ["bug", "verdict"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Wrong verdicts are the most useful bugs to report. 🐼
+        **Please remove anything private** (paths, secrets, company or project names) before posting. Never paste a full session log.
+  - type: textarea
+    id: output
+    attributes:
+      label: What ShipPanda printed
+      description: The relevant lines of `shippanda verify` output.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should have said, and why
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: What the agent did, in order
+      description: The edits and commands around the claim, e.g. "edited src/a.ts → ran `npm test | tail -5` → edited src/b.ts → said all tests pass".
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Output of `shippanda --version`, your OS, and the agent (e.g. Claude Code 2.x).
+    validations:
+      required: true
