@@ -1,0 +1,50 @@
+{
+  "name": "shippanda",
+  "version": "0.2.0",
+  "description": "Checks your coding agent's \"tests pass\" claims against what actually ran, and against your CI. Local, rule-based, no uploads.",
+  "type": "module",
+  "bin": {
+    "shippanda": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "SPEC.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "context",
+    "tokens",
+    "verification",
+    "capsule"
+  ],
+  "author": "Nitin Singh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nitin33singh/shippanda.git"
+  },
+  "homepage": "https://github.com/nitin33singh/shippanda#readme",
+  "bugs": "https://github.com/nitin33singh/shippanda/issues",
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

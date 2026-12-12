@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/nitin33singh/shippanda/schema/capsule-1.json",
+  "title": "Capsule v1 front matter",
+  "type": "object",
+  "required": ["capsule", "id", "task"],
+  "additionalProperties": true,
+  "properties": {
+    "capsule": { "const": 1, "description": "Format version." },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "description": "Stable slug for the task."
+    },
+    "task": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "branch": { "type": "string", "minLength": 1 },
+    "base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$",
+      "description": "Git commit the task started from."
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional origin of the intent: a spec file path (Spec Kit, OpenSpec, Kiro) or an issue URL."
+    },
+    "budget": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 20000,
+      "description": "Max tokens when the capsule is loaded into an agent."
+    },
+    "status": { "enum": ["draft", "in-progress", "verified", "shipped"] }
+  }
+}
