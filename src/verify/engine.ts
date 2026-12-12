@@ -60,6 +60,8 @@ export interface VerifyInput {
   root?: string;
   /** Paths inside the root that are separate checkouts (nested git worktrees). */
   exclude?: string[];
+  /** Paths (relative to root) whose edits can't affect checks. Default: docs and capsules. */
+  ignored?: (path: string) => boolean;
   /**
    * Names of other repos the sessions worked in. A claim that names one of them
    * (and not this repo) is about that repo, so it isn't checked here.
@@ -125,7 +127,7 @@ export function verify(input: VerifyInput): VerifyReport {
 
   let lastEditIdx = -1;
   events.forEach(({ e }, i) => {
-    if (isCodeEdit(e, root)) lastEditIdx = i;
+    if (isCodeEdit(e, root, input.ignored)) lastEditIdx = i;
   });
   const lastEditT = lastEditIdx >= 0 ? (events[lastEditIdx]?.t ?? null) : null;
   const wtc = input.workingTreeChange ?? null;
@@ -178,7 +180,7 @@ export function verify(input: VerifyInput): VerifyReport {
   // Claims come from the session with the latest activity in this repo.
   const lastActivity = (s: Session) => {
     const evs = s.events.filter(
-      (e) => inRepo(e) && (isCodeEdit(e, root) || (e.kind === "command" && checkClassesOf(e.cmd, scripts).size > 0)),
+      (e) => inRepo(e) && (isCodeEdit(e, root, input.ignored) || (e.kind === "command" && checkClassesOf(e.cmd, scripts).size > 0)),
     );
     return ms(evs[evs.length - 1]?.t ?? null) ?? 0;
   };
@@ -210,6 +212,7 @@ export function verify(input: VerifyInput): VerifyReport {
   const ci: CiVerdict[] = (input.ci ?? []).map((c) => {
     const exact = runs.filter((r) => fresh(r) && norm(r.run.cmd) === norm(c.command) && r.run.result === "pass");
     if (exact.length) return { ci: c, status: "verified", detail: `same command passed at ${fmtTime(exact[exact.length - 1]!.run.t)}` };
+    if (c.checks.length === 0) return { ci: c, status: "unverified", detail: "didn't run (and pass) after the last change" };
     const vs = c.checks.map((k) => byCheck.get(k)!);
     const failed = vs.find((v) => v.state === "failed");
     if (failed) return { ci: c, status: "contradicted", detail: `${failed.check} ${failed.detail}` };

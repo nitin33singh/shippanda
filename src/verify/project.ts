@@ -1,13 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { pathMatcher, readConfig, type ShipPandaConfig } from "./config.js";
+import { type CheckClass, customKey } from "./scripts.js";
+import { readTasks } from "./tasks.js";
 
 export type Scripts = Record<string, string>;
 
 export interface ProjectInfo {
   root: string;
   branch: string | null;
+  /** Task definitions (package.json, Makefile, justfile, …) plus `.shippanda.json` checks. */
   scripts: Scripts;
+  config: ShipPandaConfig;
+  configErrors: string[];
+  /** True for paths whose edits can't affect checks (docs, capsules, `ignorePaths`). */
+  ignored: (path: string) => boolean;
 }
 
 function git(cwd: string, args: string[]): string | null {
@@ -29,20 +37,28 @@ export function nestedWorktrees(root: string): string[] {
     .filter((p) => p !== root && p.startsWith(root + "/"));
 }
 
-export function readScripts(root: string): Scripts {
-  try {
-    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    const s = pkg?.scripts;
-    return s && typeof s === "object" ? (s as Scripts) : {};
-  } catch {
-    return {};
+/** Task definitions from the repo, plus `.shippanda.json` check commands. */
+export function readScripts(root: string, config?: ShipPandaConfig): Scripts {
+  const scripts = readTasks(root);
+  for (const [c, cmds] of Object.entries(config?.checks ?? {})) {
+    if (cmds?.length) scripts[customKey(c as CheckClass)] = cmds.join("\n");
   }
+  return scripts;
 }
 
 export function projectInfo(cwd: string): ProjectInfo {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
   const branch = git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  return { root, branch: branch && branch !== "HEAD" ? branch : null, scripts: readScripts(root) };
+  const { config, errors } = readConfig(root);
+  const extra = pathMatcher(config.ignorePaths);
+  return {
+    root,
+    branch: branch && branch !== "HEAD" ? branch : null,
+    scripts: readScripts(root, config),
+    config,
+    configErrors: errors,
+    ignored: (path) => !isCodePath(path) || extra(path),
+  };
 }
 
 const NOT_CODE = /(?:^|\/)(?:\.capsule\/|docs?\/)|\.(?:md|mdx|txt|rst)$/i;
@@ -55,7 +71,11 @@ export const isCodePath = (path: string) => !NOT_CODE.test(path);
  * working tree. Catches edits the session log can't see: subagents, other
  * tools, or the user. Returns null when git isn't available.
  */
-export function latestWorkingTreeChange(root: string, limit = 5000): number | null {
+export function latestWorkingTreeChange(
+  root: string,
+  limit = 5000,
+  ignored: (path: string) => boolean = (p) => !isCodePath(p),
+): number | null {
   const out = git(root, ["status", "--porcelain", "-uall"]);
   if (out === null) return null;
   let latest = 0;
@@ -64,7 +84,7 @@ export function latestWorkingTreeChange(root: string, limit = 5000): number | nu
     let path = line.slice(3);
     if (path.includes(" -> ")) path = path.split(" -> ")[1] ?? path;
     path = path.replace(/^"|"$/g, "");
-    if (!isCodePath(path)) continue;
+    if (ignored(path)) continue;
     try {
       latest = Math.max(latest, statSync(join(root, path)).mtimeMs);
     } catch {

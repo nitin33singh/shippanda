@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseClaudeSession } from "../src/adapters/claude-code.js";
 import { replaceEvidence } from "../src/format/evidence.js";
 import { stopReason } from "../src/hooks/stop.js";
-import { githubCiCommands } from "../src/verify/ci.js";
+import { ciCommands } from "../src/verify/ci.js";
 import { extractClaims } from "../src/verify/claims.js";
 import { runResult, verify } from "../src/verify/engine.js";
 import { outputSignal } from "../src/verify/output.js";
@@ -143,7 +143,7 @@ describe("verify", () => {
   });
 });
 
-describe("githubCiCommands", () => {
+describe("ciCommands", () => {
   it("collects check commands from workflow run steps", () => {
     const root = mkdtempSync(join(tmpdir(), "shippanda-"));
     mkdirSync(join(root, ".github", "workflows"), { recursive: true });
@@ -151,7 +151,7 @@ describe("githubCiCommands", () => {
       join(root, ".github", "workflows", "ci.yml"),
       "jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: |\n          npm run lint\n          # comment\n          npm test -- \\\n            --coverage\n",
     );
-    const cmds = githubCiCommands(root, { lint: "eslint .", test: "vitest run" });
+    const cmds = ciCommands(root, { lint: "eslint .", test: "vitest run" });
     expect(cmds.map((c) => [c.command, c.checks])).toEqual([
       ["npm run lint", ["lint"]],
       ["npm test -- --coverage", ["test"]],

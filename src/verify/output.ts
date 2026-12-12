@@ -21,6 +21,14 @@ const FAIL: RegExp[] = [
   /npm ERR!|ERR_PNPM_|error Command failed/,
   /Build failed|BUILD FAILED|Failed to compile/i,
   /AssertionError|Traceback \(most recent call last\)/,
+  /\b\d+ examples?, [1-9]\d* failures?/, // rspec
+  /\b\d+ tests?, [1-9]\d* failures?/, // mix test, minitest
+  /^\[INFO\] BUILD FAILURE|^\[ERROR\] Tests run:.*(?:Failures|Errors): [1-9]/m, // maven
+  /\bFailed!\s+-\s+Failed:\s+[1-9]/, // dotnet test
+  /Executed \d+ tests?, with [1-9]\d* failures?/, // xctest / swift test
+  /\b[1-9]\d* tests? failed out of \d+|\b\d+% tests passed, [1-9]\d* tests? failed/, // ctest
+  /Some tests failed\.|\[\d+\/\d+\] .*\bFAILED\b/, // flutter / dart
+  /\[error\] Failed tests:|\[error\] \(.*\) sbt\.TestsFailedException/, // sbt
 ];
 
 const PASS: RegExp[] = [
@@ -33,6 +41,14 @@ const PASS: RegExp[] = [
   /Found 0 errors|\b0 errors?\b|no (?:type )?errors? found/i,
   /Compiled successfully|built in \d|Build succeeded|BUILD SUCCESSFUL/i,
   /^test result: ok\./m, // cargo test
+  /\b\d+ examples?, 0 failures/, // rspec
+  /\b\d+ tests?, 0 failures/, // mix test, minitest
+  /^\[INFO\] BUILD SUCCESS/m, // maven
+  /\bPassed!\s+-\s+Failed:\s+0\b/, // dotnet test
+  /Executed \d+ tests?, with 0 failures/, // xctest / swift test
+  /\b100% tests passed\b/, // ctest
+  /All tests passed!/, // flutter / dart
+  /\[info\] All tests passed\.|\[success\] Total time/, // sbt
 ];
 
 export function outputSignal(text: string): Signal {

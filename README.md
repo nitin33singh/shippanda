@@ -4,7 +4,7 @@
 
 Coding agents often finish with "all tests pass", but the tests ran *before* the last edit, only one test file ran, or nothing ran at all. ShipPanda reads your local agent session logs and checks every "tests pass / typecheck / lint / build" claim against what actually ran, in order, and against what your CI will run. It can also send a contradicted claim back to the agent before it stops.
 
-Works with Claude Code. Everything runs locally; nothing is uploaded.
+Works with Claude Code, for most languages and CI systems. Everything runs locally; nothing is uploaded.
 
 ## Why
 
@@ -66,8 +66,51 @@ How it decides, with rules rather than a model:
 - **❌ contradicted:** the check failed, or it last ran before a later code edit (stale).
 - **⚠️ unverified:** it never ran, only a single file or filter ran, or the result can't be known. Exit codes are only trusted when they belong to the check: `npm test | tail` without `pipefail`, or `npm test; echo done`, reports the exit code of the *last* command, so ShipPanda reads the test output instead and says "unknown" if that's inconclusive.
 - **Edits count however they're made:** editor tools, and shell edits like `sed -i`, heredoc scripts and `> file`. Doc-only edits (`.md`, `docs/`) don't make checks stale. Uncommitted changes in your working tree newer than the last check count too.
-- **CI parity** reads `.github/workflows/*.yml`, resolves `npm run …` through `package.json` scripts, and checks every test / typecheck / lint / build command CI will run.
+- **CI parity** reads your CI config, resolves tasks like `npm run ci` or `make check` to the commands they run, and checks every test / typecheck / lint / build command CI will run. See [what it understands](#languages-ci-and-task-runners).
 - **Never ✅ without evidence:** an unknown exit code, a partial run, or edits made by a subagent ShipPanda can't see are always ⚠️.
+
+### Languages, CI and task runners
+
+ShipPanda recognizes common check commands out of the box:
+
+| Ecosystem | Examples |
+|---|---|
+| JavaScript / TypeScript | npm/pnpm/yarn/bun scripts, jest, vitest, mocha, Playwright, Cypress, tsc, vue-tsc, svelte-check, eslint, biome, prettier --check, Nx, Turborepo, Lerna |
+| Python | pytest, unittest, tox, nox, Django `manage.py test`, mypy, pyright, ruff, black --check, flake8, pylint (also through `uv run`, `poetry run`, `pipenv run`, `hatch run`) |
+| PHP | phpunit, Pest, Laravel `artisan test`, phpstan, psalm, phpcs |
+| Go · Rust | go test/vet/build, golangci-lint · cargo test/nextest/check/clippy/fmt --check/build |
+| JVM | Maven, Gradle (incl. Android unit tests, ktlint, detekt, spotless), sbt |
+| .NET · Ruby | dotnet test/build/format · rspec, rake/rails test, rubocop, standardrb (also through `bundle exec`) |
+| Apple · C/C++ | swift test/build, xcodebuild, swiftlint · ctest, cmake --build, make, clang-tidy |
+| Others | Elixir (mix test, credo), Dart/Flutter, Haskell (stack, cabal), Zig, shellcheck, hadolint, Terraform, dbt |
+
+Tasks are resolved to what they run, from `package.json`, `Makefile`, `justfile`, `Taskfile.yml`, `composer.json`, `deno.json` and `pyproject.toml` (PDM, poe, Hatch). So `make ci` counts as lint + test if that's what the Makefile runs.
+
+CI configs read for CI parity: GitHub Actions, GitLab CI, CircleCI, Bitbucket Pipelines, Azure Pipelines, Buildkite, Drone, Woodpecker and Jenkinsfiles.
+
+A command ShipPanda doesn't recognize is never counted as a passing check, so the result is ⚠️, not a false ✅. To teach it your project's own commands, add a `.shippanda.json`.
+
+### `.shippanda.json`
+
+Optional, at the repo root:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/nitin33singh/shippanda/main/schema/shippanda-config.json",
+  "checks": {
+    "test": ["./scripts/test.sh", "bazel test"],
+    "lint": ["./scripts/lint.sh"]
+  },
+  "ignorePaths": ["generated/", "*.snap"],
+  "ci": ["./ci/run-all.sh"]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `checks` | Commands that count as `test`, `typecheck`, `lint` or `build`. A command matches when it starts with an entry, so `./scripts/test.sh --ci` matches `./scripts/test.sh`. |
+| `ignorePaths` | Edits to these paths don't make checks stale. `dir/` matches everything under it, `*` matches within a path segment, `**` across segments, and a pattern without `/` matches file names. Docs and `.capsule/` are always ignored. |
+| `ci` | Commands your CI runs, if your CI config isn't one of the formats above. |
 
 ### `shippanda hook stop` (Claude Code)
 

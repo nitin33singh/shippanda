@@ -10,14 +10,14 @@ import { renderTimeline } from "./stats/timeline.js";
 import type { Session } from "./session/types.js";
 import { runStopHook } from "./hooks/stop.js";
 import { replaceEvidence } from "./format/evidence.js";
-import { githubCiCommands } from "./verify/ci.js";
+import { ciCommands } from "./verify/ci.js";
 import { verify } from "./verify/engine.js";
 import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, projectInfo } from "./verify/project.js";
 import { evidenceLines, renderVerify } from "./verify/render.js";
 import { commandDir, eventInRepo, isInside } from "./verify/repo.js";
 import { writeFile } from "node:fs/promises";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const HELP = `shippanda ${VERSION}: proof that your coding agent's "done" is really done
 
@@ -31,6 +31,7 @@ Usage:
       Check the agent's "tests pass / typecheck / lint / build" claims and your CI
       commands against what actually ran after the last code change.
       Uses this repo's agent sessions from the last 7 days (on main/master: the latest).
+      Reads .shippanda.json for project-specific check commands, if present.
   shippanda hook stop [--strict]
       Claude Code Stop hook: sends contradicted claims back to the agent.
   shippanda hook config
@@ -137,6 +138,7 @@ async function cmdVerify(args: string[]) {
     },
   });
   const project = projectInfo(process.cwd());
+  for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
   const exclude = nestedWorktrees(project.root);
   const since = values.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
   let sessions = (await loadSessions(values.dir ?? defaultClaudeDir(), undefined, values.session ? undefined : since)).filter(
@@ -169,9 +171,10 @@ async function cmdVerify(args: string[]) {
   const report = verify({
     sessions,
     scripts: project.scripts,
-    ci: values["no-ci"] ? [] : githubCiCommands(project.root, project.scripts),
-    workingTreeChange: latestWorkingTreeChange(project.root),
+    ci: values["no-ci"] ? [] : ciCommands(project.root, project.scripts, project.config.ci),
+    workingTreeChange: latestWorkingTreeChange(project.root, undefined, project.ignored),
     root: project.root,
+    ignored: project.ignored,
     exclude,
     otherRepos: otherRepoNames(sessionDirs(sessions), project.root),
   });

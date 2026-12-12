@@ -35,7 +35,7 @@ export function eventInRepo(e: Event, root: string, exclude: string[] = []): boo
 }
 
 /** A code edit (not docs/capsules), judged relative to the repo root when known. */
-export function isCodeEdit(e: Event, root?: string): boolean {
+export function isCodeEdit(e: Event, root?: string, ignored: (path: string) => boolean = (p) => !isCodePath(p)): boolean {
   if (e.kind !== "edit") return false;
   // Unknown targets: assume code changed (never risk a false ✅).
   if (e.files.length === 0) return true;
@@ -43,6 +43,6 @@ export function isCodeEdit(e: Event, root?: string): boolean {
   return e.files.some((f) => {
     const abs = expand(f, base);
     if (root && !isInside(abs, root)) return false;
-    return isCodePath(root ? relative(root, abs) : f);
+    return !ignored(root ? relative(root, abs) : f);
   });
 }

@@ -1,6 +1,6 @@
 {
   "name": "shippanda",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Checks your coding agent's \"tests pass\" claims against what actually ran, and against your CI. Local, rule-based, no uploads.",
   "type": "module",
   "bin": {

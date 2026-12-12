@@ -13,34 +13,63 @@ const PM = "(?:npm|pnpm|yarn|bun)";
 const BIN = String.raw`(?:${PM} (?:run |exec )?|\S*/)?`;
 const anchored = (body: string) => new RegExp(String.raw`^(?:${body})(?:\s|$)`);
 
+const MVN = String.raw`\.?/?mvnw?(?: -\S+)*(?: clean)?`;
+const GRADLE = String.raw`\.?/?gradlew?(?: -\S+)*(?: clean)?`;
+const MONO = String.raw`(?:nx(?: run-many| affected)?|turbo(?: run)?|lerna run)(?: -\S+)*`;
+
 const CHECK_RULES: Array<[CommandClass, RegExp]> = [
   [
     "test",
     anchored(
-      String.raw`${BIN}(?:pytest|jest|vitest|mocha|phpunit|pest|rspec)|go test|cargo test|dotnet test|deno test|bun test|node --test|` +
-        String.raw`${PM} (?:run )?test(?::\S+)?|make test|mvn (?:test|verify)|\.?/?gradlew? test|composer test|` +
-        String.raw`python3? -m (?:pytest|unittest)|php (?:\S+/)?artisan test|(?:\S*/)?bin/(?:phpunit|pest)`,
+      [
+        String.raw`${BIN}(?:pytest|py\.test|jest|vitest|mocha|ava|tap|karma|jasmine|phpunit|pest|paratest|rspec|unittest|nose2|tox|nox|bats|busted)`,
+        String.raw`${BIN}(?:playwright test|cypress run)`,
+        String.raw`go test|cargo (?:test|nextest run)|dotnet test|deno test|bun test|node --test`,
+        String.raw`${PM} (?:run )?(?:test|e2e)(?::\S+)?|make (?:test|check)|composer test`,
+        String.raw`${MVN} (?:test|verify)|${GRADLE} (?:\S*:)?(?:test|check|\w+UnitTest|connected\w*Test)\w*`,
+        String.raw`python3? -m (?:pytest|unittest)|(?:python3? )?(?:\./)?manage\.py test|php (?:\S+/)?artisan test|(?:\S*/)?bin/(?:phpunit|pest|rspec)`,
+        String.raw`(?:rake|rails|bin/rails)(?: test| spec)(?::\S+)?|swift test|xcodebuild(?: \S+)* test(?:-without-building)?`,
+        String.raw`ctest|mix test|flutter test|dart test|sbt(?: \S+)* (?:\S+/)?test|lein test|stack test|cabal test|zig build test|dbt test`,
+        String.raw`${MONO} (?:test|e2e)(?::\S+)?|nx (?:run-many|affected)(?: \S+)* (?:-t|--targets?)[ =](?:test|e2e)\S*`,
+      ].join("|"),
     ),
   ],
   [
     "typecheck",
     anchored(
-      String.raw`${BIN}tsc(?! -b)|${BIN}(?:mypy|pyright|phpstan|psalm)|cargo check|` +
-        String.raw`${PM} (?:run )?(?:typecheck|type-check|check-types|tsc|lint:tsc)`,
+      [
+        String.raw`${BIN}(?:tsc|vue-tsc)(?! -b)|${BIN}(?:mypy|pyright|basedpyright|pytype|phpstan|psalm|svelte-check)|${BIN}flow(?: check)?`,
+        String.raw`astro check|cargo check|go vet|mix dialyzer|srb tc|flutter analyze|dart analyze|terraform validate`,
+        String.raw`${PM} (?:run )?(?:typecheck|type-check|check-types|types|tsc|lint:tsc)(?::\S+)?`,
+        String.raw`${MONO} (?:typecheck|type-check|check-types|tsc)|nx (?:run-many|affected)(?: \S+)* (?:-t|--targets?)[ =](?:typecheck|type-check|tsc)\S*`,
+      ].join("|"),
     ),
   ],
   [
     "lint",
     anchored(
-      String.raw`${BIN}eslint(?!.*--fix)|ruff check(?!.*--fix)|ruff(?= )(?!.*--fix)(?!.*format)|flake8|pylint|golangci-lint|cargo clippy|rubocop(?!.*-a)|php -l|` +
-        String.raw`biome (?:check|lint)(?!.*--write)|${BIN}prettier (?:--check|-c)|${PM} (?:run )?lint(?::\S+)?(?!.*--fix)|make lint`,
+      [
+        String.raw`${BIN}(?:eslint|oxlint|stylelint|xo)(?!.*--fix)|${BIN}prettier (?:--check|-c)|biome (?:check|lint|ci)(?!.*--write)`,
+        String.raw`ruff check(?!.*--fix)|ruff format --check|ruff(?= )(?!.*--fix)(?!.*format)|black (?:--check|--diff)|isort (?:--check|-c)|flake8|pylint|bandit`,
+        String.raw`golangci-lint|staticcheck|gofmt -l|cargo clippy|cargo fmt(?: --)? --check`,
+        String.raw`rubocop(?!.*\s-[aA])|standardrb(?!.*--fix)|php -l|phpcs|php-cs-fixer\b.*--dry-run`,
+        String.raw`shellcheck|hadolint|ktlint(?!.*\s-F)|detekt|swiftlint|clang-tidy|cpplint|tflint|terraform fmt -check|sqlfluff lint|yamllint|actionlint|markdownlint`,
+        String.raw`mix credo|mix format --check-formatted|dotnet format\b.*--verify-no-changes`,
+        String.raw`${GRADLE} (?:\S*:)?(?:lint|ktlintCheck|detekt|spotlessCheck|checkstyle)\w*|${MVN}(?: \S+)* (?:checkstyle:check|spotless:check)`,
+        String.raw`${PM} (?:run )?lint(?::\S+)?(?!.*--fix)|make lint|${MONO} lint(?::\S+)?|nx (?:run-many|affected)(?: \S+)* (?:-t|--targets?)[ =]lint\S*`,
+      ].join("|"),
     ),
   ],
   [
     "build",
     anchored(
-      String.raw`${PM} (?:run )?build(?::\S+)?|cargo build|go build|make(?: build| all)?|mvn (?:package|install)|` +
-        String.raw`\.?/?gradlew? build|dotnet build|tsc -b`,
+      [
+        String.raw`${PM} (?:run )?build(?::\S+)?|cargo build|go build|make(?:(?: -\S+)* (?:build|all)|(?: -\S+)*$)|dotnet (?:build|publish)|tsc -b`,
+        String.raw`${MVN} (?:package|install|compile)|${GRADLE} (?:\S*:)?(?:build|assemble|compile)\w*`,
+        String.raw`cmake --build|ninja|swift build|xcodebuild(?!.*\btest\b)|mix compile|flutter build|sbt(?: \S+)* compile|zig build|stack build|cabal build`,
+        String.raw`${BIN}(?:vite|next|nuxt|astro|webpack|rollup|parcel) build|docker (?:build|compose build)`,
+        String.raw`${MONO} build(?::\S+)?|nx (?:run-many|affected)(?: \S+)* (?:-t|--targets?)[ =]build\S*`,
+      ].join("|"),
     ),
   ],
 ];
@@ -55,7 +84,8 @@ const READ_RULE = anchored(
     String.raw`git (?:log|show|diff|status|grep|ls-files|blame|branch)`,
 );
 const SCRIPT_WRITES = /\.write\(|open\([^)]*['"][wa]b?['"]|write_text\(|writeFileSync|fs\.writeFile|File\.write/;
-const WRAPPERS = /^(?:cd\s+\S+|time|nice|env|npx|bunx|pnpm exec|yarn exec|(?:[A-Z_][A-Z0-9_]*=\S*))\s+/;
+const WRAPPERS =
+  /^(?:cd\s+\S+|time|nice|env|sudo|npx|bunx|pnpm exec|yarn exec|pnpm dlx|uv run|poetry run|pipenv run|hatch run|rye run|bundle exec|xvfb-run(?:\s+-\S+)*|timeout\s+\d+\w?|(?:[A-Z_][A-Z0-9_]*=\S*))\s+/;
 const REMOTE = /^(?:docker(?:-compose| compose)? (?:exec|run)|kubectl exec|ssh)\b/;
 
 /** Removes heredoc bodies and quoted string contents; returns the bodies separately. */
@@ -208,10 +238,22 @@ export function classifyCommand(cmd: string): CommandClass {
 }
 
 /** A test run limited to some tests or files. Partial runs can't prove "all tests pass". */
+const PARTIAL = new RegExp(
+  [
+    String.raw`\s-k\s|--testPathPattern|--testNamePattern|\s-t\s|\s-run\s|--filter\b|--grep\b|\s-g\s|--tests\s|-Dtest=|\s-m\s|--only\b|-only-testing|\s-R\s|::`,
+    String.raw`\.(?:test|spec)\.[cm]?[jt]sx?\b|\btest_\w+\.py\b|_test\.(?:go|dart|exs|py)\b|_spec\.rb\b|Test\.(?:php|java|kt|swift|cs)\b|Tests?\.(?:cs|swift)\b`,
+    String.raw`\btests?\/\S*\.(?:py|php|[cm]?[jt]sx?|go|rb|exs|dart)\b|\bspec\/\S*\.rb\b`,
+  ].join("|"),
+);
+
 export function isPartialTestRun(cmd: string): boolean {
   const { shell } = strip(cmd);
   const test = segments(shell).find((s) => classifySegment(s, "", "") === "test") ?? "";
-  return /(?:\s-k\s|--testPathPattern|--testNamePattern|\s-t\s|\s-run\s|--filter\b|::|\.(?:test|spec)\.[cm]?[jt]sx?\b|\btest_\w+\.py\b|_test\.go\b|Test\.php\b|\btests?\/\S*\.(?:py|php|[cm]?[jt]sx?|go|rb)\b)/.test(
-    test + " ",
-  );
+  if (!test) return false;
+  const t = unwrap(test).replace(/^python3?(?:\.\d+)? -m /, "") + " ";
+  // `go test ./internal/x` is one package; `go test ./...` is all of them.
+  if (/^go test\b/.test(t) && !/\.\.\.|\s-run\s/.test(t)) return /\s\.?\.?\/\S/.test(t);
+  // `cargo test some_name` filters by name.
+  if (/^cargo (?:test|nextest run) (?!-)\S/.test(t)) return true;
+  return PARTIAL.test(t);
 }

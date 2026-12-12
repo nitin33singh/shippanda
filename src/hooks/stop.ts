@@ -1,5 +1,5 @@
 import { readClaudeSession } from "../adapters/claude-code.js";
-import { githubCiCommands } from "../verify/ci.js";
+import { ciCommands } from "../verify/ci.js";
 import { verify, type VerifyReport } from "../verify/engine.js";
 import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, projectInfo } from "../verify/project.js";
 
@@ -53,10 +53,11 @@ export async function runStopHook(input: StopHookInput, opts: StopOptions = {}):
   const report = verify({
     sessions: [session],
     scripts: project.scripts,
-    ci: githubCiCommands(project.root, project.scripts),
-    workingTreeChange: latestWorkingTreeChange(project.root),
+    ci: ciCommands(project.root, project.scripts, project.config.ci),
+    workingTreeChange: latestWorkingTreeChange(project.root, undefined, project.ignored),
     claimText: input.last_assistant_message ?? null,
     root: project.root,
+    ignored: project.ignored,
     exclude: nestedWorktrees(project.root),
     otherRepos: otherRepoNames(session.cwds, project.root),
   });

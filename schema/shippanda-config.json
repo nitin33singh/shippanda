@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/nitin33singh/shippanda/blob/main/schema/shippanda-config.json",
+  "title": ".shippanda.json",
+  "description": "Project settings for ShipPanda verify.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "checks": {
+      "description": "Commands this project uses as checks, in addition to the ones ShipPanda recognizes. A command matches when it starts with one of these.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "test": { "$ref": "#/definitions/commands" },
+        "typecheck": { "$ref": "#/definitions/commands" },
+        "lint": { "$ref": "#/definitions/commands" },
+        "build": { "$ref": "#/definitions/commands" }
+      }
+    },
+    "ignorePaths": {
+      "description": "Paths whose edits don't make checks stale. `dir/` matches everything under dir, `*` matches within a path segment, `**` across segments; a pattern without `/` matches file names. Docs (.md, docs/) and .capsule/ are always ignored.",
+      "$ref": "#/definitions/commands"
+    },
+    "ci": {
+      "description": "Commands your CI runs, if ShipPanda can't read your CI config.",
+      "$ref": "#/definitions/commands"
+    }
+  },
+  "definitions": {
+    "commands": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}
