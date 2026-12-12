@@ -23,7 +23,7 @@ import { runPostEditHook } from "./hooks/postEdit.js";
 
 const VERSION = "0.4.0";
 
-const HELP = `shippanda ${VERSION}: proof that your coding agent's "done" is really done
+const HELP = `shippanda ${VERSION}: ship super intelligent quality code with fewer tokens and less money
 
 Usage:
   shippanda stats [--project <text>] [--since <YYYY-MM-DD>] [--json] [--dir <path>]

@@ -1,7 +1,7 @@
 {
   "name": "shippanda",
   "version": "0.4.0",
-  "description": "Checks your coding agent's work: \"tests pass\" claims against what actually ran, and every edit for copied code, leaked secrets and lint errors. Local, rule-based, no uploads.",
+  "description": "Ship super intelligent quality code with fewer tokens and less money. Checks your coding agent's \"tests pass\" claims against what actually ran, catches copied code, leaked secrets and lint errors on every edit, and shows where your tokens go.",
   "type": "module",
   "bin": {
     "shippanda": "dist/cli.js"

@@ -5,8 +5,9 @@
 <h1 align="center">ShipPanda</h1>
 
 <p align="center">
-  <b>Your coding agent says it's done. ShipPanda checks.</b><br>
-  Proof that "all tests pass" is true, and no copied code or leaked keys on the way to main.
+  <b>Ship super intelligent quality code with fewer tokens and less money.</b><br>
+  Your agent says it's done. The panda checks: real test runs, no copied code, no leaked keys,<br>
+  and a clear view of where your tokens go.
 </p>
 
 <p align="center">
