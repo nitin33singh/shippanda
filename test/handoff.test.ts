@@ -7,6 +7,7 @@ import type { GateResult } from "../src/gate/gate.js";
 import { buildHandoff } from "../src/handoff/build.js";
 import { drift, readCapsuleInfo, RECEIPT_MARKER, renderReceipt } from "../src/handoff/receipt.js";
 import { reviewBrief, reviewDiff } from "../src/handoff/review.js";
+import { renderShip, shipDecision } from "../src/handoff/ship.js";
 import { newCapsule, replaceSection } from "../src/memory/capsuleFile.js";
 import { projectInfo } from "../src/verify/project.js";
 
@@ -109,5 +110,40 @@ describe("review brief", () => {
     expect(truncated).toBe(true);
     expect(diff.split("\n")).toHaveLength(10);
     expect(reviewBrief({ capsule: null, receipt: "r", diff, truncated })).toContain("The diff was cut to fit");
+  });
+});
+
+describe("ship decision", () => {
+  const base = async () => {
+    const root = repo();
+    capsule(root);
+    writeFileSync(join(root, "src/utils.ts"), "export const u = 1;\n");
+    return buildHandoff(projectInfo(root), [], { base: "main", noTools: true });
+  };
+
+  it("warns on unproven work and drift, but is ready to ship", async () => {
+    const h = await base();
+    const r = shipDecision(h);
+    expect(r.failures).toEqual([]);
+    expect(r.warnings).toEqual([
+      'AC1 5 failures per IP → 429: no test mentions AC1; name one after it, e.g. it("AC1: …")',
+      "drift: src/utils.ts changed, but the task capsule doesn't mention it",
+    ]);
+    expect(renderShip(h, r, "feat/rate-limit")).toContain("Ready to ship · 2 warnings ✔");
+  });
+
+  it("--strict fails on drift and untested criteria", async () => {
+    const r = shipDecision(await base(), { strict: true });
+    expect(r.failures).toHaveLength(2);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("fails on gate failures and broken capsules", async () => {
+    const h = await base();
+    h.gate.findings.push({ check: "secret", level: "fail", tool: "shippanda", file: "src/a.ts", line: 2, rule: "x", message: "AWS access key", hint: null });
+    h.capsuleLint.push({ severity: "error", line: 1, message: "missing front matter" });
+    const r = shipDecision(h);
+    expect(r.failures).toEqual(["secret: src/a.ts:2 AWS access key", "capsule .capsule/feat-rate-limit.capsule.md:1 missing front matter"]);
+    expect(renderShip(h, r, "b")).toContain("Not ready to ship: 2 to fix");
   });
 });

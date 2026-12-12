@@ -41,5 +41,5 @@ jobs:
       - run: node dist/cli.js --version
       - run: node dist/cli.js lint examples/login-rate-limit.capsule.md
       - run: node dist/cli.js stats --dir /nonexistent
-      # ShipPanda checks its own changes: copied code, secrets, lint.
-      - run: node dist/cli.js check --base origin/main
+      # ShipPanda gates its own changes: copied code, secrets, lint, capsule and criteria.
+      - run: node dist/cli.js ship --base origin/main

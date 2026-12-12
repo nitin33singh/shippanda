@@ -12,6 +12,8 @@ export function fmtTokens(n: number): string {
 
 const row = (label: string, value: string) => `  ${label.padEnd(44)}${value}`;
 
+const signed = (share: number) => (share >= 0 ? `−${pct(share)}` : `+${pct(-share)}`);
+
 export function renderStats(r: StatsReport): string {
   if (r.sessions === 0) return "No Claude Code sessions found.\n";
   const v = r.verification;
@@ -36,9 +38,12 @@ export function renderStats(r: StatsReport): string {
     ),
     row("Calls per session", `median ${r.context.callsPerSessionMedian} · p90 ${r.context.callsPerSessionP90}`),
     "",
-    "CHECKPOINT & RESTART (simulated upper bound)",
+    "CHECKPOINT & RESTART (replay estimate: counts the save, re-reads and a cold cache)",
     ...r.checkpoint.map((c) =>
-      row(`Restart at ${fmtTokens(c.threshold)}`, `−${pct(c.savedShare)} context tokens · ${c.restarts} restarts`),
+      row(
+        `Restart at ${fmtTokens(c.threshold)}`,
+        `${signed(c.savedShare)} context tokens · ${signed(c.costSavedShare)} cost · ${c.restarts} restarts`,
+      ),
     ),
     "",
     "RE-RAMP ACROSS SESSIONS",

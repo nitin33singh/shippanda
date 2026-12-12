@@ -28,6 +28,12 @@ export function renderVerify(r: VerifyReport, ctx: { branch: string | null }): s
   for (const c of r.claims) out.push(`  ${ICON[c.status]} "${one(c.claim.text, 50)}"`, `      ${c.detail}`);
   out.push("");
 
+  if (r.criteria.length) {
+    out.push("Acceptance criteria (task capsule)");
+    for (const c of r.criteria) out.push(`  ${ICON[c.status]} ${c.criterion.id} ${one(c.criterion.text, 56)}`, `      ${c.detail}`);
+    out.push("");
+  }
+
   out.push("Checks after the last change");
   for (const c of r.checks) {
     const cmd = c.run ? `  ${one(c.run.cmd, 40)}` : "";
@@ -50,6 +56,7 @@ export function renderVerify(r: VerifyReport, ctx: { branch: string | null }): s
 export function evidenceLines(r: VerifyReport): string[] {
   const sym: Record<Status, string> = { verified: "✅", unverified: "⚠️", contradicted: "❌" };
   const lines: string[] = [];
+  for (const c of r.criteria) lines.push(`- ${c.criterion.id} ${sym[c.status]} ${c.detail}`);
   for (const c of r.claims) lines.push(`- claim:${c.claim.check} ${sym[c.status]} "${one(c.claim.text, 80)}" — ${c.detail}`);
   for (const c of r.ci) lines.push(`- ci:${c.ci.checks.join("+")} ${sym[c.status]} \`${one(c.ci.command, 60)}\` — ${c.detail}`);
   for (const c of r.checks) {

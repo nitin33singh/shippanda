@@ -77,6 +77,8 @@ export interface ReceiptInput {
   changed: string[];
   capsule: CapsuleInfo | null;
   report: VerifyReport | null;
+  /** Agent sessions found for the branch; with none, only criteria links can be shown. */
+  sessions?: number;
   gate: GateResult;
   drift: string[] | null;
 }
@@ -86,10 +88,20 @@ export function renderReceipt(r: ReceiptInput): string {
   const task = r.capsule?.task ? `**${one(r.capsule.task, 120)}** · ` : "";
   out.push(`${task}\`${r.branch ?? "detached"}\` · ${r.changed.length} file${r.changed.length === 1 ? "" : "s"} changed since \`${r.base}\``, "");
 
-  if (r.capsule?.intent.length) out.push("### Intent", ...r.capsule.intent.slice(0, MAX_ITEMS), "");
+  const placeholder = /^(?:Goal:\s*|-\s+(?:\[[^\]]+\]\s+)?)\([^)]*\)$/;
+  const goal = (r.capsule?.intent ?? []).filter(
+    (l) => !placeholder.test(l) && !(r.report?.criteria.length && /^-\s+\[[A-Za-z][\w.-]*\]/.test(l)),
+  );
+  if (goal.length) out.push("### Intent", ...goal.slice(0, MAX_ITEMS), "");
+
+  const criteria = r.report?.criteria ?? [];
+  if (criteria.length) {
+    out.push("### Acceptance criteria", "| | Criterion | Evidence |", "|:-:|---|---|");
+    out.push(...criteria.slice(0, MAX_ITEMS).map((c) => `| ${ICON[c.status]} | **${c.criterion.id}** ${one(c.criterion.text, 70)} | ${one(c.detail)} |`), "");
+  }
 
   out.push("### Proven from the agent's session");
-  if (!r.report) out.push("_No agent session found for this branch on this machine, so no claims could be checked._");
+  if (!r.report || r.sessions === 0) out.push("_No agent session found for this branch on this machine, so no claims could be checked._");
   else {
     const rows = [
       ...r.report.claims.map((c) => [ICON[c.status], `"${one(c.claim.text, 70)}"`, one(c.detail)]),

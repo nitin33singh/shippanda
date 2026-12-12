@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, readdir, stat } from "node:fs/promises";
+import { appendFile, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultClaudeDir, listClaudeSessionFiles, readClaudeSession } from "./adapters/claude-code.js";
@@ -12,21 +12,22 @@ import { renderStats } from "./stats/render.js";
 import { renderTimeline } from "./stats/timeline.js";
 import { runStopHook } from "./hooks/stop.js";
 import { replaceEvidence } from "./format/evidence.js";
-import { projectInfo } from "./verify/project.js";
+import { type ProjectInfo, projectInfo } from "./verify/project.js";
 import { evidenceLines, renderVerify } from "./verify/render.js";
-import { writeFile } from "node:fs/promises";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { changedFiles, defaultBase } from "./gate/changes.js";
 import { runGate } from "./gate/gate.js";
 import { renderGate } from "./gate/render.js";
 import { runPostEditHook } from "./hooks/postEdit.js";
 import { runPreCompactHook, runSessionStartHook } from "./hooks/memory.js";
 import { branchSlug, defaultCapsulePath, findCapsule, headCommit, newCapsule } from "./memory/capsuleFile.js";
+import { applyCandidates, compileContext, contextLines, taskText } from "./memory/compile.js";
 import { loadCapsule } from "./memory/load.js";
 import { saveCapsule } from "./memory/save.js";
 import { buildHandoff } from "./handoff/build.js";
 import { postReceipt } from "./handoff/github.js";
 import { reviewBrief, reviewDiff } from "./handoff/review.js";
+import { renderShip, shipDecision } from "./handoff/ship.js";
 import { spawn } from "node:child_process";
 
 const VERSION = "0.5.0";
@@ -47,13 +48,18 @@ Usage:
   shippanda check [files...] [--base <ref>] [--warn-only] [--no-tools] [--json]
       Quality, security and reuse gate for changed code: duplicated code, secrets,
       and your own linters and scanners. Default: what this branch changed.
-  shippanda capsule [show | new --task "…" | save | path]
+  shippanda capsule [show | new --task "…" | compile | save | path]
       This branch's task memory (.capsule/<branch>.capsule.md): show what a new session
-      loads, create one, or refresh its file outlines and evidence from your sessions.
+      loads, create one, find existing code and installed libraries to reuse for the task
+      (compile; also runs on new), or refresh file outlines and evidence (save).
   shippanda pr [--base <ref>] [--post]
       A receipt for reviewers: the task, what was proven, what the gate found, and
       changes the task doesn't explain. --post adds it to the branch's pull request
       (through your own gh CLI), updating ShipPanda's earlier comment.
+  shippanda ship [--base <ref>] [--strict] [--post] [--summary <file>]
+      The merge gate: fails on secrets, lint errors, failing acceptance-criterion tests,
+      contradicted claims and broken capsules; warns on what's unproven. --strict also
+      fails on copied code, drift and criteria with no test. Exit 1 = not ready.
   shippanda review [--base <ref>] [--run "<command>"] [--max-diff-lines <n>]
       A compact brief for an independent reviewer: task, decisions, findings and diff,
       without the coding agent's conversation. --run pipes it to a command you choose.
@@ -145,7 +151,8 @@ async function cmdVerify(args: string[]) {
     process.exitCode = 1;
     return;
   }
-  const report = verifyProject(sessions, project, { noCi: values["no-ci"] });
+  const capsulePath = values.capsule ? relative(project.root, resolve(values.capsule)) : undefined;
+  const report = verifyProject(sessions, project, { noCi: values["no-ci"], capsulePath });
 
   if (values.capsule) {
     const text = await readFile(values.capsule, "utf8");
@@ -216,9 +223,30 @@ async function cmdHook(args: string[]) {
   }
 }
 
+/** Finds reuse candidates for the task and writes them into the capsule's Context. */
+function compileInto(project: ProjectInfo, path: string | null, task: string, opts: { max?: string; dryRun?: boolean }) {
+  const max = Number(opts.max ?? 8);
+  const c = compileContext(project.root, task, { max: Number.isInteger(max) && max > 0 ? max : 8, ignored: project.ignored });
+  if (c.terms.length === 0) {
+    process.stdout.write("No task words to search for yet. Fill in the task or Intent, or pass --task \"…\".\n");
+    return;
+  }
+  const lines = contextLines(c);
+  process.stdout.write(`Searched ${c.filesScanned} file(s) for ${c.terms.map((t) => `"${t}"`).join(", ")}${c.complete ? "" : " (stopped early: large repo)"}.\n`);
+  if (lines.length === 0) process.stdout.write("No existing code or installed library matches the task.\n");
+  else process.stdout.write(`Reuse candidates:\n${lines.map((l) => `  ${l.slice(2)}`).join("\n")}\n`);
+  if (opts.dryRun || !path) return;
+  const full = join(project.root, path);
+  writeFileSync(full, applyCandidates(readFileSync(full, "utf8"), lines));
+  if (lines.length) process.stdout.write(`Written to the Context of ${path}; a new session loads them with the task.\n`);
+}
+
 async function cmdCapsule(args: string[]) {
   const [sub = "show", ...rest] = args;
-  const { values } = parseArgs({ args: rest, options: { task: { type: "string" }, dir: { type: "string" }, since: { type: "string" } } });
+  const { values } = parseArgs({
+    args: rest,
+    options: { task: { type: "string" }, dir: { type: "string" }, since: { type: "string" }, max: { type: "string" }, "dry-run": { type: "boolean" } },
+  });
   const project = projectInfo(process.cwd());
   for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
   const found = findCapsule(project.root, project.branch);
@@ -239,6 +267,12 @@ async function cmdCapsule(args: string[]) {
       newCapsule({ id: branchSlug(project.branch ?? "main"), task: values.task ?? project.branch ?? "task", branch: project.branch, base: headCommit(project.root) }),
     );
     process.stdout.write(`Created ${path}. Fill in Intent and Next, or let your agent do it.\n`);
+    if (values.task) compileInto(project, path, values.task, { max: values.max });
+    return;
+  }
+  if (sub === "compile" && (found || (values.task && values["dry-run"]))) {
+    const text = found ? readFileSync(join(project.root, found), "utf8") : "";
+    compileInto(project, found, values.task ?? taskText(text), { max: values.max, dryRun: values["dry-run"] || !found });
     return;
   }
   if (!found) {
@@ -254,7 +288,7 @@ async function cmdCapsule(args: string[]) {
     return;
   }
   if (sub !== "show") {
-    process.stderr.write(`Unknown: shippanda capsule ${sub}. Use: show | new | save | path\n`);
+    process.stderr.write(`Unknown: shippanda capsule ${sub}. Use: show | new | compile | save | path\n`);
     process.exitCode = 2;
     return;
   }
@@ -265,6 +299,14 @@ async function cmdCapsule(args: string[]) {
     `(${found}: about ${loaded.tokens} tokens to load · ${loaded.refs} reference(s), ${loaded.changed} changed, ${loaded.missing} missing)\n`,
   );
 }
+
+/** Options shared by pr, ship and review. */
+const HANDOFF_OPTIONS = {
+  base: { type: "string" },
+  dir: { type: "string" },
+  since: { type: "string" },
+  "no-tools": { type: "boolean" },
+} as const;
 
 async function handoffInputs(values: { dir?: string; since?: string }) {
   const project = projectInfo(process.cwd());
@@ -277,7 +319,7 @@ async function handoffInputs(values: { dir?: string; since?: string }) {
 async function cmdPr(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { base: { type: "string" }, post: { type: "boolean" }, dir: { type: "string" }, since: { type: "string" }, "no-tools": { type: "boolean" } },
+    options: { ...HANDOFF_OPTIONS, post: { type: "boolean" } },
   });
   const { project, sessions } = await handoffInputs(values);
   const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
@@ -293,17 +335,32 @@ async function cmdPr(args: string[]) {
   }
 }
 
+async function cmdShip(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: { ...HANDOFF_OPTIONS, strict: { type: "boolean" }, post: { type: "boolean" }, summary: { type: "string" }, json: { type: "boolean" } },
+  });
+  const { project, sessions } = await handoffInputs(values);
+  const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
+  const r = shipDecision(h, { strict: values.strict });
+  process.stdout.write(values.json ? JSON.stringify({ ready: r.failures.length === 0, ...r }, null, 2) + "\n" : renderShip(h, r, project.branch));
+  // In GitHub Actions, the receipt goes on the run's summary page by default.
+  const summary = values.summary ?? process.env.GITHUB_STEP_SUMMARY;
+  if (summary) await appendFile(summary, h.receipt);
+  if (values.post) {
+    try {
+      process.stderr.write(`Posted the receipt: ${postReceipt(project.root, h.receipt)}\n`);
+    } catch (e) {
+      process.stderr.write(`shippanda ship --post: ${(e as Error).message}\n`);
+    }
+  }
+  if (r.failures.length) process.exitCode = 1;
+}
+
 async function cmdReview(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: {
-      base: { type: "string" },
-      run: { type: "string" },
-      "max-diff-lines": { type: "string" },
-      dir: { type: "string" },
-      since: { type: "string" },
-      "no-tools": { type: "boolean" },
-    },
+    options: { ...HANDOFF_OPTIONS, run: { type: "string" }, "max-diff-lines": { type: "string" } },
   });
   const { project, sessions } = await handoffInputs(values);
   const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
@@ -394,6 +451,8 @@ async function main(argv: string[]) {
       return cmdCapsule(rest);
     case "pr":
       return cmdPr(rest);
+    case "ship":
+      return cmdShip(rest);
     case "review":
       return cmdReview(rest);
     case "-v":

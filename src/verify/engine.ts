@@ -1,6 +1,7 @@
 import type { Session } from "../session/types.js";
 import type { CiCommand } from "./ci.js";
 import { extractClaims, type CheckClaim } from "./claims.js";
+import { type Criterion, outputBlames, runCovers } from "./criteria.js";
 import { CHECK_CLASSES, type CommandClass, hasPipefail, segmentsOf, unwrap } from "./commands.js";
 import { outputSignal } from "./output.js";
 import type { Scripts } from "./project.js";
@@ -32,6 +33,11 @@ export interface ClaimVerdict {
   status: Status;
   detail: string;
 }
+export interface CriterionVerdict {
+  criterion: Criterion;
+  status: Status;
+  detail: string;
+}
 export interface CiVerdict {
   ci: CiCommand;
   status: Status;
@@ -45,6 +51,8 @@ export interface VerifyReport {
   claims: ClaimVerdict[];
   claimSource: string | null;
   ci: CiVerdict[];
+  /** Acceptance criteria from the task capsule, each checked against its linked tests. */
+  criteria: CriterionVerdict[];
   summary: Record<Status, number>;
 }
 
@@ -54,6 +62,8 @@ export interface VerifyInput {
   ci?: CiCommand[];
   /** Latest mtime (ms) of changed code files in the working tree, if known. */
   workingTreeChange?: number | null;
+  /** Acceptance criteria with their linked tests (see criteria.ts). */
+  criteria?: Criterion[];
   /** Text to extract claims from; defaults to the last session's final message. */
   claimText?: string | null;
   /** Repository root: only events that touched this repo count. */
@@ -137,13 +147,13 @@ export function verify(input: VerifyInput): VerifyReport {
       : { t: lastEditT, source: lastEditT === null ? null : ("session" as const) };
 
   // Every check run, with its classes and result.
-  const runs: Array<{ idx: number; checks: Set<CheckClass>; run: CheckRun }> = [];
+  const runs: Array<{ idx: number; checks: Set<CheckClass>; run: CheckRun; tail: string }> = [];
   events.forEach(({ e, t }, idx) => {
     if (e.kind !== "command") return;
     const checks = checkClassesOf(e.cmd, scripts);
     if (checks.size === 0) return;
     const { result, note } = runResult(e.cmd, e.exit, e.outputTail, scripts, checks.size);
-    runs.push({ idx, checks, run: { cmd: e.cmd, t, result, note, partial: checks.has("test") && isPartialTest(e.cmd, scripts) } });
+    runs.push({ idx, checks, run: { cmd: e.cmd, t, result, note, partial: checks.has("test") && isPartialTest(e.cmd, scripts) }, tail: e.outputTail });
   });
   const delegatedAfter = (idx: number) =>
     wtc === null && events.some(({ e }, i) => i > idx && e.kind === "tool" && DELEGATING_TOOLS.has(e.name));
@@ -223,8 +233,36 @@ export function verify(input: VerifyInput): VerifyReport {
     return { ci: c, status: "unverified", detail: gaps.join("; ") };
   });
 
-  const summary: Record<Status, number> = { verified: 0, unverified: 0, contradicted: 0 };
-  for (const x of [...claims, ...ci]) summary[x.status]++;
+  const testRuns = runs.filter((r) => r.checks.has("test"));
+  const criteria: CriterionVerdict[] = (input.criteria ?? []).map((criterion) => {
+    const v = (status: Status, detail: string) => ({ criterion, status, detail });
+    if (criterion.tests.length === 0) {
+      return v("unverified", `no test mentions ${criterion.id}; name one after it, e.g. it("${criterion.id}: …")`);
+    }
+    const first = criterion.tests[0]!;
+    const where = `${first.file}:${first.line}${criterion.tests.length > 1 ? ` (+${criterion.tests.length - 1})` : ""}`;
+    const covering = testRuns.filter((r) => !r.run.partial || criterion.tests.some((t) => runCovers(r.run.cmd, t, criterion.id)));
+    const after = covering.filter(fresh);
+    if (after.length === 0) {
+      const last = covering[covering.length - 1];
+      if (last) return v("unverified", `its test (${where}) last ran ${fmtTime(last.run.t)}, before the last code change`);
+      return sessions.length
+        ? v("unverified", `its test (${where}) didn't run in the session log`)
+        : v("unverified", `linked to its test (${where}); no agent session shows it ran`);
+    }
+    const pick = after[after.length - 1]!;
+    if (pick.run.result === "fail") {
+      return outputBlames(pick.tail, criterion)
+        ? v("contradicted", `its test (${where}) failed at ${fmtTime(pick.run.t)}`)
+        : v("unverified", `the test run at ${fmtTime(pick.run.t)} failed; can't tell whether ${criterion.id}'s test (${where}) passed`);
+    }
+    if (pick.run.result === "unknown") return v("unverified", `its test (${where}) ran ${fmtTime(pick.run.t)}; result unknown: ${pick.run.note ?? "no exit code"}`);
+    if (delegatedAfter(pick.idx)) return v("unverified", `its test (${where}) passed at ${fmtTime(pick.run.t)}, but a subagent ran after it`);
+    return v("verified", `its test (${where}) passed at ${fmtTime(pick.run.t)}${pick.run.partial ? " (targeted run)" : ""}, after the last change`);
+  });
 
-  return { sessions: sessions.map((s) => s.id), lastChange, checks, claims, claimSource, ci, summary };
+  const summary: Record<Status, number> = { verified: 0, unverified: 0, contradicted: 0 };
+  for (const x of [...claims, ...ci, ...criteria]) summary[x.status]++;
+
+  return { sessions: sessions.map((s) => s.id), lastChange, checks, claims, claimSource, ci, criteria, summary };
 }

@@ -1,0 +1,47 @@
+name: ShipPanda ship
+description: "Merge gate for agent-written code: secrets, lint errors, copied code, acceptance criteria and drift, with a receipt for reviewers."
+author: Nitin Singh
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  strict:
+    description: "Also fail on copied code, drift and acceptance criteria with no linked test."
+    default: "false"
+  comment:
+    description: "Post the receipt on the pull request (needs `pull-requests: write`)."
+    default: "false"
+  base:
+    description: "Git ref to compare with. Default: where the branch left the pull request's base branch."
+    default: ""
+  version:
+    description: "shippanda version from npm."
+    default: "latest"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SP_STRICT: ${{ inputs.strict }}
+        SP_COMMENT: ${{ inputs.comment }}
+        SP_BASE: ${{ inputs.base }}
+        SP_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        base="$SP_BASE"
+        if [ -z "$base" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
+          git fetch --no-tags --quiet origin "$GITHUB_BASE_REF" || true
+          base="$(git merge-base HEAD "origin/$GITHUB_BASE_REF" 2>/dev/null || true)"
+          [ -n "$base" ] || echo "::warning::ShipPanda couldn't find where this branch started. Use actions/checkout with fetch-depth: 0."
+        fi
+        args=(ship)
+        [ -n "$base" ] && args+=(--base "$base")
+        [ "$SP_STRICT" = "true" ] && args+=(--strict)
+        [ "$SP_COMMENT" = "true" ] && [ -n "${GITHUB_BASE_REF:-}" ] && args+=(--post)
+        npx --yes "shippanda@$SP_VERSION" "${args[@]}"

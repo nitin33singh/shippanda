@@ -32,7 +32,7 @@ export interface StatsReport {
     callsPerSessionMedian: number;
     callsPerSessionP90: number;
   };
-  checkpoint: Array<{ threshold: number; savedShare: number; restarts: number }>;
+  checkpoint: Array<{ threshold: number; savedShare: number; costSavedShare: number; restarts: number; rereadTokens: number }>;
   exploration: {
     editingSessions: number;
     readsBeforeFirstEditMedian: number;
@@ -88,34 +88,70 @@ const isRead = (e: Session["events"][number]) =>
 const outputTokens = (e: Session["events"][number]) => ("outputTokens" in e ? e.outputTokens : 0);
 
 /**
- * Simulates "checkpoint & restart": whenever carried context would exceed
- * `threshold`, the session restarts from its baseline plus a small capsule,
- * then keeps growing by the same per-call increments as the real session.
- * An upper bound: it ignores re-reads after a restart and any quality loss.
+ * Replays each session as if it had been checkpointed and restarted whenever
+ * its context passed `threshold`, and charges everything a restart costs:
+ * - one extra call at full context, for the agent writing the capsule;
+ * - the capsule itself in the new session;
+ * - re-reading, once, every file read before the restart and touched again after it;
+ * - a cold prompt cache: the restarted context is written to the cache again.
+ * Calls then grow by the same increments as the real session. Token and cost
+ * savings differ because cached context is cheap to re-send and dear to rebuild.
+ * It can't capture quality changes from a restart, so it is an estimate.
  */
 export function simulateCheckpoint(sessions: Session[], threshold: number, capsuleTokens: number) {
-  let actual = 0;
-  let simulated = 0;
+  let actualTokens = 0;
+  let simTokens = 0;
+  let actualCost = 0;
+  let simCost = 0;
   let restarts = 0;
+  let rereadTokens = 0;
   for (const s of sessions) {
-    const ctx = s.calls.map((c) => c.context);
-    if (ctx.length === 0) continue;
-    const base = ctx[0] ?? 0;
+    const calls = s.calls;
+    if (calls.length === 0) continue;
+    const base = calls[0]!.context;
+    // Files read (with their size) and touched, by call index.
+    const reads = new Map<number, Array<{ file: string; tokens: number }>>();
+    const touches: Array<{ call: number; file: string }> = [];
+    for (const e of s.events) {
+      const files = "files" in e ? e.files : [];
+      for (const f of files) {
+        touches.push({ call: e.call, file: f });
+        if (e.kind === "read") (reads.get(e.call) ?? reads.set(e.call, []).get(e.call)!).push({ file: f, tokens: Math.round(e.outputTokens / Math.max(files.length, 1)) });
+      }
+    }
     let cur = base;
-    let prev = base;
-    for (let i = 0; i < ctx.length; i++) {
-      const c = ctx[i] ?? 0;
-      actual += c;
-      if (i > 0) cur += Math.max(c - prev, 0);
-      prev = c;
+    let segmentReads = new Map<string, number>();
+    for (let i = 0; i < calls.length; i++) {
+      const c = calls[i]!;
+      const prev = i > 0 ? calls[i - 1]!.context : base;
+      const grow = i > 0 ? Math.max(c.context - prev, 0) : 0;
+      actualTokens += c.context;
+      actualCost += effective(c);
+      for (const r of reads.get(i) ?? []) segmentReads.set(r.file, r.tokens);
+      if (i > 0) cur += grow;
+      let fresh = i === 0 ? c.context : grow;
       if (cur > threshold) {
-        cur = base + capsuleTokens;
+        // The save turn: one more call at full context, writing ~capsuleTokens/2 of output.
+        simTokens += cur;
+        simCost += (cur - grow) * WEIGHTS.cacheRead + grow * WEIGHTS.cacheWrite + (capsuleTokens / 2) * WEIGHTS.output;
+        const later = new Set(touches.filter((t) => t.call > i).map((t) => t.file));
+        const reread = [...segmentReads].filter(([f]) => later.has(f)).reduce((n, [, t]) => n + t, 0);
+        rereadTokens += reread;
+        cur = base + capsuleTokens + reread;
+        fresh = cur; // cold cache: the whole restarted context is written again
+        segmentReads = new Map();
         restarts++;
       }
-      simulated += cur;
+      simTokens += cur;
+      simCost += (cur - fresh) * WEIGHTS.cacheRead + fresh * WEIGHTS.cacheWrite + c.usage.output * WEIGHTS.output;
     }
   }
-  return { savedShare: actual ? 1 - simulated / actual : 0, restarts };
+  return {
+    savedShare: actualTokens ? 1 - simTokens / actualTokens : 0,
+    costSavedShare: actualCost ? 1 - simCost / actualCost : 0,
+    restarts,
+    rereadTokens,
+  };
 }
 
 export function computeStats(all: Session[], opts: StatsOptions = {}): StatsReport {

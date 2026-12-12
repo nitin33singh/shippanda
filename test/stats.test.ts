@@ -7,18 +7,27 @@ import { session } from "./helpers.js";
 const parse = (lines: string[]) => parseClaudeSession(lines) as Session;
 
 describe("simulateCheckpoint", () => {
-  it("restarts at the threshold and saves context", () => {
+  it("restarts at the threshold, charging the save turn and the capsule", () => {
     const b = session().prompt("x");
     for (const c of [50_000, 100_000, 150_000, 200_000, 250_000]) b.call(c);
     const r = simulateCheckpoint([parse(b.lines)], 120_000, 2_000);
-    // actual 750k; simulated 50k,100k,52k,102k,52k = 356k
+    // actual 750k; simulated 50k, 100k, (150k save) 52k, 102k, (152k save) 52k = 658k
     expect(r.restarts).toBe(2);
-    expect(r.savedShare).toBeCloseTo(1 - 356_000 / 750_000, 5);
+    expect(r.savedShare).toBeCloseTo(1 - 658_000 / 750_000, 5);
+    expect(r.costSavedShare).toBeLessThan(r.savedShare); // a cold cache costs more than cached re-sends
+  });
+
+  it("charges a re-read for files read before a restart and touched after it", () => {
+    const b = session().prompt("x").call(50_000).tool("Read", { file_path: "/w/a.ts" }, { text: "x".repeat(40_000) }).call(110_000).call(130_000);
+    b.tool("Edit", { file_path: "/w/a.ts" }).call(140_000);
+    const r = simulateCheckpoint([parse(b.lines)], 120_000, 2_000);
+    expect(r.restarts).toBe(1);
+    expect(r.rereadTokens).toBe(10_000);
   });
 
   it("saves nothing when context never crosses the threshold", () => {
     const s = parse(session().prompt("x").call(10_000).call(20_000).lines);
-    expect(simulateCheckpoint([s], 100_000, 2_000)).toEqual({ savedShare: 0, restarts: 0 });
+    expect(simulateCheckpoint([s], 100_000, 2_000)).toMatchObject({ savedShare: 0, restarts: 0, rereadTokens: 0 });
   });
 });
 

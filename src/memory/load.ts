@@ -54,6 +54,9 @@ export function loadCapsule(root: string, path: string): LoadedCapsule | null {
   const head = [
     `ShipPanda restored the task capsule for this branch (${path}). Continue from it instead of re-exploring the repo.`,
     "Context lists the files this task touched, with their functions; read a file only when you need its details.",
+    ...(src.includes("candidate for reuse")
+      ? ["Lines marked \"candidate for reuse\" are existing code and installed libraries that match the task: check them before writing anything new."]
+      : []),
     ...(changed || missing ? [`${changed + missing} file(s) changed since it was saved; re-read those before relying on the outline.`] : []),
     ...(isUnfilled(src) ? ["Intent and Next are still the template: fill them in from what you learn, and keep them current."] : []),
     "",

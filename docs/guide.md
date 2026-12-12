@@ -9,6 +9,7 @@ Everything ShipPanda does, in detail. For the short version, see the [README](..
 - [`shippanda check`](#shippanda-check): duplicates, secrets and your linters on changed code
 - [Memory: `shippanda capsule`](#memory-shippanda-capsule): start every session small
 - [Handoff: `shippanda pr` and `review`](#handoff-shippanda-pr-and-shippanda-review)
+- [Merge gate: `shippanda ship` and the GitHub Action](#merge-gate-shippanda-ship-and-the-github-action)
 - [Hooks](#hooks-claude-code): `session-start`, `post-edit`, `pre-compact` and `stop`
 - [Agents](#agents): Claude Code, and Codex (experimental)
 - [`shippanda stats`](#shippanda-stats), [`timeline`](#shippanda-timeline), [`lint`](#shippanda-lint)
@@ -69,6 +70,18 @@ How it decides, with rules rather than a model:
 - **Edits count however they're made:** editor tools, and shell edits like `sed -i`, heredoc scripts and `> file`. Doc-only edits (`.md`, `docs/`) don't make checks stale. Uncommitted changes in your working tree newer than the last check count too.
 - **CI parity** reads your CI config, resolves tasks like `npm run ci` or `make check` to the commands they run, and checks every test / typecheck / lint / build command CI will run. See [what it understands](#languages-ci-and-task-runners).
 - **Never ✅ without evidence:** an unknown exit code, a partial run, or edits made by a subagent ShipPanda can't see are always ⚠️.
+
+#### Acceptance criteria
+
+When the branch has a [task capsule](#memory-shippanda-capsule), `verify` also checks each acceptance criterion in its Intent, like `- [AC1] 5 failures per IP → 429`. A criterion is linked to a test by plain text: the test mentions its id (`it("AC1: blocks after 5 failures", …)`), or the criterion names the test with `(test: "blocks after 5 failures")` or `(test: login.test.ts)`.
+
+| Verdict | When |
+|---|---|
+| ✅ | A test run after the last code change passed and included the linked test: a full run, or a filtered run that names its file, its name or the id. |
+| ❌ | That run failed, and its output names the linked test. |
+| ⚠️ | No test mentions the criterion, the test didn't run after the last change, or the run failed somewhere else. |
+
+A failing criterion test also makes the Stop hook send the agent back to work. The verdicts go into the capsule's Evidence (`--capsule`) and the PR receipt.
 
 ### Languages, CI and task runners
 
@@ -190,9 +203,19 @@ How it works with the hooks on:
 
 Files that changed after the capsule was saved are marked *changed* when it loads, so the agent never trusts an outdated outline. The capsule is cut to its `budget` (oldest decisions go first).
 
+**Before coding: reuse candidates.** `shippanda capsule new --task "…"` (or `shippanda capsule compile` on an existing capsule) searches the repo for code the task is about: function and class names, file paths and code bodies that share the task's words, plus libraries the project already declares in `package.json`, `composer.json`, `requirements.txt`, `pyproject.toml` or `go.mod`. It never suggests a library you don't have. The matches go into the capsule's Context as hash-checked references:
+
+```markdown
+- ref src/mw/throttle.ts#slidingWindow@a81f03c2 — function, L1-L5; candidate for reuse, matches "sliding", "window"
+- dep rate-limiter-flexible@^5.0.0 — installed; candidate for reuse, matches "rate", "limit"
+```
+
+A new session loads them with the task and is told to check them before writing anything new, so it reads a few functions instead of exploring the repo. Matching is by words only, so it finds related names, not every related idea; use `--dry-run` to see the list without writing it, and `--max` to change its length (default 8). Tests and ignored paths are skipped.
+
 ```sh
 shippanda capsule              # what a new session will load, and its size
-shippanda capsule new --task "Rate-limit /login"   # start one yourself
+shippanda capsule new --task "Rate-limit /login"   # start one, with reuse candidates
+shippanda capsule compile      # find reuse candidates again from the capsule's task
 shippanda capsule save         # refresh file outlines and evidence from your sessions
 shippanda capsule path         # where this branch's capsule lives
 ```
@@ -220,6 +243,49 @@ shippanda review --run "claude -p"       # pipe it to a reviewer command you cho
 ```
 
 ShipPanda calls no model itself. `--run` starts the command you give it, with the brief on its input. Use `--max-diff-lines` to change the diff limit (default 1500 lines).
+
+### Merge gate: `shippanda ship` and the GitHub Action
+
+`shippanda ship` makes one merge decision from everything above, and exits 1 when the branch isn't ready.
+
+| | Fails | Warns (fails with `--strict`) | Warns |
+|---|---|---|---|
+| Quality gate | secrets, lint errors | copied code, other warnings | |
+| Acceptance criteria | a linked test failed | no test linked | linked, but no run proves it |
+| Agent sessions (when found) | contradicted claims and CI checks | | |
+| Task capsule | invalid capsule | drift: changed files it doesn't mention | capsule warnings |
+
+```sh
+shippanda ship                  # compare with where the branch started
+shippanda ship --strict         # for teams that want every criterion tested and no drift
+shippanda ship --post           # also put the receipt on the pull request (via gh)
+shippanda ship --summary out.md # also write the receipt to a file
+```
+
+In CI there are no agent sessions, so claims can't be checked there; criteria, the gate and drift still are. Run `ship` locally before pushing to include your sessions.
+
+**GitHub Action.** Add a workflow like this:
+
+```yaml
+name: ShipPanda
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write   # only needed for comment: true
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: nitin33singh/shippanda@main
+        with:
+          strict: false
+          comment: true
+```
+
+The receipt also appears on the run's summary page. Inputs: `strict`, `comment`, `base` (default: where the branch left the PR's base branch) and `version` (default: the latest on npm). Linters run only if the workflow installed them, as in your other CI steps; add the action after your install step.
 
 ### Hooks (Claude Code)
 
@@ -285,8 +351,8 @@ CONTEXT CARRIED PER CALL
   Baseline (first call: system, tools, rules) 48.0k tokens · 30% of all context
   Context per call                            median 120k · p90 290k · max 480k
 
-CHECKPOINT & RESTART (simulated upper bound)
-  Restart at 150k                             −40% context tokens · 80 restarts
+CHECKPOINT & RESTART (replay estimate: counts the save, re-reads and a cold cache)
+  Restart at 150k                             −40% context tokens · −22% cost · 80 restarts
 
 VERIFICATION GAP (70 sessions that edited code)
   No test / build / lint / typecheck at all   41
@@ -303,7 +369,7 @@ What it measures:
 |---|---|
 | Spend by token type | Approximate cost shares from relative token prices; dollars come from the agent's own reported cost |
 | Context carried per call | The fixed baseline (system prompt, tools, MCP, rules) and how context grows during sessions |
-| Checkpoint & restart | Simulated savings if a session were restarted with a short summary (baseline + ~2k tokens) whenever context passed a threshold. An upper bound: it ignores re-reads after a restart |
+| Checkpoint & restart | Replays your sessions as if each had been saved to a capsule and restarted whenever its context passed a threshold. Each restart is charged in full: one extra call at full context to write the capsule, the capsule itself, re-reading every file the agent read before and touches again after, and a cold prompt cache. Cost saves less than tokens, because re-sending cached context is cheap and rebuilding the cache isn't. It's an estimate: it can't measure whether the agent works as well after a restart. |
 | Re-ramp | Tasks (project + branch) spread over several sessions, and what follow-up sessions spend before their first edit |
 | Exploration | Reads before the first edit, and their share of tool output |
 | Verification gap | Whether tests/build/lint/typecheck ran **after the last edit**, including edits made through shell commands (`sed -i`, heredoc scripts, `> file`) |

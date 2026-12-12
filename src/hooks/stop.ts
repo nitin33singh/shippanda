@@ -32,6 +32,9 @@ export function stopReason(r: VerifyReport, opts: StopOptions = {}): string | nu
   for (const c of r.claims.filter((x) => x.status === "contradicted")) {
     problems.push(`- You said "${c.claim.text}", but ${LABEL[c.claim.check]} ${c.detail.replace(/^stale: /, "")}.`);
   }
+  for (const c of r.criteria.filter((x) => x.status === "contradicted")) {
+    problems.push(`- Acceptance criterion ${c.criterion.id} ("${c.criterion.text.slice(0, 80)}"): ${c.detail}.`);
+  }
   for (const c of r.ci.filter((x) => x.status === "contradicted" || (opts.strict && x.status === "unverified"))) {
     problems.push(`- CI will run \`${c.ci.command}\`: ${c.detail}.`);
   }

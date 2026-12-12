@@ -2,7 +2,11 @@
 import { defaultClaudeDir, listClaudeSessionFiles, readClaudeSession } from "../adapters/claude-code.js";
 import { defaultCodexDir, listCodexSessionFiles, readCodexSession } from "../adapters/codex.js";
 import type { Session } from "../session/types.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { findCapsule } from "../memory/capsuleFile.js";
 import { ciCommands } from "./ci.js";
+import { type Criterion, linkCriteria } from "./criteria.js";
 import { verify, type VerifyReport } from "./engine.js";
 import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, type ProjectInfo } from "./project.js";
 import { commandDir, eventInRepo, isInside } from "./repo.js";
@@ -76,8 +80,24 @@ export function branchSessions(all: Session[], project: ProjectInfo, sessionPref
 }
 
 /** Runs verify for these sessions against the project. */
-export function verifyProject(sessions: Session[], project: ProjectInfo, opts: { noCi?: boolean; claimText?: string | null } = {}): VerifyReport {
+/** Acceptance criteria of this branch's capsule (or `capsulePath`), linked to their tests. */
+export function projectCriteria(project: ProjectInfo, capsulePath?: string | null): Criterion[] {
+  const path = capsulePath ?? findCapsule(project.root, project.branch);
+  if (!path) return [];
+  try {
+    return linkCriteria(project.root, readFileSync(join(project.root, path), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+export function verifyProject(
+  sessions: Session[],
+  project: ProjectInfo,
+  opts: { noCi?: boolean; claimText?: string | null; capsulePath?: string | null } = {},
+): VerifyReport {
   return verify({
+    criteria: projectCriteria(project, opts.capsulePath),
     sessions,
     scripts: project.scripts,
     ci: opts.noCi ? [] : ciCommands(project.root, project.scripts, project.config.ci),

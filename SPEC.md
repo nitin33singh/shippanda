@@ -41,6 +41,8 @@ Free text plus acceptance criteria:
 
 `<ID>` matches `[A-Za-z][\w.-]*` and is unique within the file (e.g. `AC1`, `REQ-3`). Criteria imported from a spec keep their source ids. Criteria should be testable.
 
+**Linking a criterion to its tests.** A test proves a criterion when the test's source mentions the id as a whole, case-sensitive word, such as `it("AC1: blocks after 5 failures", …)` or a `# AC1` comment (`AC10` doesn't match `AC1`), or when the criterion names it with a hint: `(test: "blocks after 5 failures")` for a test name, or `(test: login.test.ts)` for a file. Tools must link by plain text only, so anyone can see why a criterion counts as covered.
+
 ### 3.1a `## Next`
 
 The concrete next steps, in order, as a plain list. Written by the agent or a person, and kept current as work moves on. Loaded into new sessions right after `Intent`.

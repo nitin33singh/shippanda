@@ -55,6 +55,7 @@ No account, no config, no API key. Nothing leaves your machine.
 | | | |
 |:---:|---|---|
 | 🧪 | **"Tests pass" that isn't true** | Tests that ran *before* the last edit, only one file, a filtered run, a failure hidden behind `\| tail`. |
+| 🎯 | **"Done" that doesn't meet the brief** | Each acceptance criterion is checked against the test that proves it, and whether that test passed after the last change. |
 | 🏗️ | **Checks CI will run, but the agent didn't** | Compares with your real CI: GitHub Actions, GitLab, CircleCI, Bitbucket, Azure, Jenkins and more. |
 | ♻️ | **Copied code** | New code that repeats something already in your repo, even with every name changed. It tells the agent which function to reuse. |
 | 🔑 | **Leaked secrets** | API keys, tokens, private keys and passwords in URLs, caught the moment they're written. Never printed back. |
@@ -74,7 +75,11 @@ ShipPanda keeps the task, not the transcript:
 2. You type `/clear`.
 3. The new session loads the capsule automatically, about a thousand tokens instead of the whole history, and carries on.
 
-Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture. Run `npx shippanda stats` to see how much restarting would have saved on your own sessions.
+Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
+
+**Before coding,** `shippanda capsule new --task "…"` also lists existing functions and installed libraries that match the task, so the agent starts from code it can reuse instead of exploring.
+
+Run `npx shippanda stats` to see what restarting would have saved on your own sessions. It replays them and charges every cost of a restart: saving the task, re-reading files, and rebuilding the prompt cache.
 
 ## 📨 Hand off with proof
 
@@ -86,6 +91,17 @@ npx shippanda review --run "claude -p"   # a fresh, independent review
 **The receipt** gives reviewers the task, what the agent's session actually proves, what the quality gate found, and any changes the task doesn't explain, in one screen.
 
 **The review brief** gives a second reviewer the task, the findings and the diff, but not the coding agent's conversation, so it judges the result fresh and reads a fraction of the tokens.
+
+**The merge gate** puts it all in one decision. `npx shippanda ship` fails on leaked secrets, lint errors, failing acceptance-criterion tests and contradicted claims, and warns on what's unproven. Add it to every pull request with the GitHub Action:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: nitin33singh/shippanda@main
+  with:
+    comment: true   # post the receipt on the PR
+```
 
 ## 🔄 How it works
 
