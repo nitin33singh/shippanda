@@ -17,7 +17,7 @@ import { evidenceLines, renderVerify } from "./verify/render.js";
 import { commandDir, eventInRepo, isInside } from "./verify/repo.js";
 import { writeFile } from "node:fs/promises";
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 
 const HELP = `shippanda ${VERSION}: proof that your coding agent's "done" is really done
 

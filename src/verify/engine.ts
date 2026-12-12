@@ -159,7 +159,7 @@ export function verify(input: VerifyInput): VerifyReport {
       return {
         check,
         state: "stale",
-        detail: `last ran ${fmtTime(last.run.t)}, but code changed after (${fmtTime(lastChange.t)})`,
+        detail: `last ran ${fmtTime(last.run.t)}, before the last code change (${fmtTime(lastChange.t)})`,
         run: last.run,
       };
     }
