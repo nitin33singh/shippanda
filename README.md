@@ -1,20 +1,88 @@
-# ShipPanda 🐼
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/logo.svg" width="128" alt="ShipPanda logo: a panda with a green check mark">
+</p>
 
-### Your coding agent says "all tests pass". ShipPanda checks.
+<h1 align="center">ShipPanda</h1>
 
-You know the moment. The agent wraps up with a cheerful summary:
+<p align="center">
+  <b>Your coding agent says it's done. ShipPanda checks.</b><br>
+  Proof that "all tests pass" is true, and no copied code or leaked keys on the way to main.
+</p>
 
-> ✅ Implemented rate limiting. All tests pass and the build is green!
+<p align="center">
+  <a href="https://www.npmjs.com/package/shippanda"><img src="https://img.shields.io/npm/v/shippanda?style=flat-square&color=1a7f37&label=npm" alt="npm version"></a>
+  <a href="https://github.com/nitin33singh/shippanda/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nitin33singh/shippanda/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A520-1f2328?style=flat-square" alt="Node.js 20 or newer">
+  <img src="https://img.shields.io/badge/verdicts-no%20AI%2C%20just%20evidence-1f2328?style=flat-square" alt="Verdicts: no AI, just evidence">
+  <img src="https://img.shields.io/badge/data-stays%20on%20your%20machine-1f2328?style=flat-square" alt="Your data stays on your machine">
+  <a href="https://github.com/nitin33singh/shippanda/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f2328?style=flat-square" alt="MIT license"></a>
+</p>
 
-You merge. CI goes red.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/hero.svg" width="880" alt="Your agent says: all tests pass, build is green, done. ShipPanda finds: tests ran before the last edit, an AWS key left in src/config.ts, and formatInvoiceDate() copying toDisplayDate(). Not done: sent back to the agent.">
+</p>
 
-What happened? The tests ran, then the agent made "one small fix" and never re-ran them. Or it ran a single test file. Or it piped the output through `tail`, so the exit code it saw was `tail`'s, not the tests'. Or the typecheck your CI runs never ran at all.
+<p align="center">
+  <a href="#-try-it-in-30-seconds">Try it</a> ·
+  <a href="#-what-it-catches">What it catches</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md">Guide</a>
+</p>
 
-The agent wasn't lying on purpose. It just never checked. **ShipPanda does.**
+---
+
+## 🤔 Sound familiar?
+
+The agent wraps up with a cheerful summary: *"✅ All tests pass and the build is green!"* You merge. **CI goes red.**
+
+The tests did run, and then the agent made *one small fix* and never ran them again. Or it ran a single test file. Or it piped the output through `tail` and read the wrong exit code. Meanwhile it quietly wrote a fourth date formatter, because it never looked for the three you already have.
+
+The agent wasn't lying. It just never checked. **ShipPanda does**, with plain rules and the evidence in your own logs and code.
+
+## ⚡ Try it in 30 seconds
+
+```sh
+npx shippanda verify    # were the agent's "tests pass" claims true?
+npx shippanda check     # any copied code, leaked keys or lint errors in what changed?
+```
+
+No account, no config, no API key. Nothing leaves your machine.
+
+## 🎯 What it catches
+
+| | | |
+|:---:|---|---|
+| 🧪 | **"Tests pass" that isn't true** | Tests that ran *before* the last edit, only one file, a filtered run, a failure hidden behind `\| tail`. |
+| 🏗️ | **Checks CI will run, but the agent didn't** | Compares with your real CI: GitHub Actions, GitLab, CircleCI, Bitbucket, Azure, Jenkins and more. |
+| ♻️ | **Copied code** | New code that repeats something already in your repo, even with every name changed. It tells the agent which function to reuse. |
+| 🔑 | **Leaked secrets** | API keys, tokens, private keys and passwords in URLs, caught the moment they're written. Never printed back. |
+| 🧹 | **Your own lint rules** | Runs the linters and scanners your project already uses, on the changed lines only. |
+
+Every verdict comes from evidence: ✅ **verified**, ❌ **contradicted**, ⚠️ **unverified**. ShipPanda **never gives a ✅ without proof.**
+
+## 🔄 How it works
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/flow.svg" width="880" alt="1. Every edit: copied code, leaked keys and lint errors go straight back to the agent. 2. When the agent says done: every tests-pass claim is checked against what really ran, and when. 3. CI gate: the same checks run in CI, so nothing slips through to main.">
+</p>
+
+Turn on the agent hooks with one snippet:
+
+```sh
+npm i -g shippanda
+shippanda hook config    # paste the output into .claude/settings.json
+```
+
+- **After every edit,** real problems go straight back to the agent, while they're still cheap to fix. A duplicate is a friendly heads-up, mentioned once.
+- **When it says "done",** a claim your logs contradict sends it back to work. It never blocks twice in a row, so it can't trap your agent in a loop.
+- **In CI,** `npx shippanda check --base origin/main` fails the build on anything that must be fixed.
+
+## 👀 See it in action
+
+<details>
+<summary><b><code>shippanda verify</code></b>: is "done" really done?</summary>
 
 ```
-$ npx shippanda verify
-
 Agent claims (from its final message)
   ❌ "All tests pass and the build is green."
       stale: last ran 13:58:40, before the last code change (14:07:12)
@@ -28,52 +96,12 @@ CI parity (what CI will run vs. what ran after the last change)
 
 Result: 1 contradicted · 3 unverified · 1 verified
 ```
-<sup>Example output, shortened.</sup>
+</details>
 
-It reads your local agent session log, works out what *actually* happened and in what order, and gives each claim a verdict:
-
-- ✅ **Verified:** a full run passed *after* the last code change.
-- ❌ **Contradicted:** it failed, or the code changed after it passed.
-- ⚠️ **Unverified:** it never ran, only part of it ran, or the result can't be known.
-
-No AI is used for verdicts: every one comes from what's in the log, and **it never gives a ✅ without evidence.**
-
-## Try it in 30 seconds
-
-Inside a repo where you've used Claude Code:
-
-```sh
-npx shippanda verify
-```
-
-That's it. No account, no config, no API key. Everything runs on your machine and nothing is uploaded.
-
-## Catch it before the agent says "done"
-
-Add ShipPanda as a Claude Code **hook**, and the agent can't finish with a claim the log contradicts. It gets told what's wrong and keeps working:
-
-> ShipPanda: your final message doesn't match what actually ran after your last code change.
-> – You said "All tests pass", but the tests last ran 13:58:40, before the last code change (14:07:12).
-> Run the full checks now (…), fix any failures, then report the real results.
-
-```sh
-npm i -g shippanda
-shippanda hook config     # prints the snippet to paste into .claude/settings.json
-```
-
-The same snippet also turns on the per-edit check described below.
-
-It never blocks twice in a row, so it can't trap your agent in a loop.
-
-## Stop copy-paste and leaked keys while the agent writes
-
-Agents love writing code from scratch. You already have `toDisplayDate()` in `utils/date.ts`, and five minutes later there's a brand-new `formatInvoiceDate()` doing the same thing under different names. Nobody notices until there are four of them.
-
-ShipPanda checks every edit the moment the agent makes it:
+<details>
+<summary><b><code>shippanda check</code></b>: copied code, secrets and lint in what changed</summary>
 
 ```
-$ npx shippanda check
-
 ShipPanda check · 2 changed files · compared with main
 
 ✖ secret    src/invoice.ts:1  AWS access key (AKIA…) → move it to an environment variable or secret store
@@ -83,29 +111,36 @@ ShipPanda check · 2 changed files · compared with main
 
 Result: 2 to fix · 1 warning   (checked: duplicates, secrets, php -l)
 ```
+</details>
+
+<details>
+<summary><b><code>shippanda stats</code></b>: where your tokens and money go</summary>
+
+How much context your agent carries on every call, what you spend on it, and how often "done" came without a fresh test run. That last number is usually a surprise.
+</details>
+
 <sup>Example output, shortened.</sup>
 
-- **Reuse first:** finds code that copies something already in your repo, even with every variable renamed, and points to the original.
-- **No leaked keys:** catches API keys, tokens, private keys and passwords in URLs, without ever printing them.
-- **Your own rules:** runs the linters and scanners your project already uses (ESLint, Ruff, ShellCheck, PHP, gitleaks, Semgrep) on the changed lines only.
+## 🧰 Works with your stack
 
-It only looks at what *changed*, so years of old code don't bury the one new problem. Boilerplate like imports, getters and test setup is left alone.
+<p>
+  <img src="https://img.shields.io/badge/-JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="JavaScript">
+  <img src="https://img.shields.io/badge/-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/-Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/-PHP-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP">
+  <img src="https://img.shields.io/badge/-Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go">
+  <img src="https://img.shields.io/badge/-Rust-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/-Java-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java">
+  <img src="https://img.shields.io/badge/-Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/-.NET-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET">
+  <img src="https://img.shields.io/badge/-Ruby-CC342D?style=flat-square&logo=ruby&logoColor=white" alt="Ruby">
+  <img src="https://img.shields.io/badge/-Swift-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift">
+  <img src="https://img.shields.io/badge/-C%2FC%2B%2B-00599C?style=flat-square&logo=cplusplus&logoColor=white" alt="C and C++">
+  <img src="https://img.shields.io/badge/-Elixir-4B275F?style=flat-square&logo=elixir&logoColor=white" alt="Elixir">
+  <img src="https://img.shields.io/badge/-Dart-0175C2?style=flat-square&logo=dart&logoColor=white" alt="Dart">
+</p>
 
-As a hook, the agent hears about it right after the edit, while it can still fix it cheaply. Real problems stop it; a duplicate is a friendly heads-up, mentioned once. In CI, `shippanda check` fails the build on anything that must be fixed.
-
-## See where your tokens go
-
-```sh
-npx shippanda stats
-```
-
-A quick look at your own habits, from your local logs: how much context your agent drags along on every call, where your money goes, and how often "done" came without a fresh test run. That last number is usually a surprise.
-
-## Works with your stack
-
-JavaScript, TypeScript, Python, PHP, Go, Rust, Java, Kotlin, .NET, Ruby, Swift, C/C++, Elixir, Dart and more. It understands npm scripts, Makefiles, justfiles and friends, and compares against what your CI will really run: GitHub Actions, GitLab, CircleCI, Bitbucket, Azure, Jenkins and others.
-
-Using something unusual? Tell it in a one-line `.shippanda.json`. The same file lets you accept a finding, with a written reason:
+It understands npm scripts, Makefiles, justfiles, Taskfiles and more. Something unusual? One line of `.shippanda.json` teaches it:
 
 ```json
 { "checks": { "test": ["./scripts/run-tests.sh"] } }
@@ -113,24 +148,23 @@ Using something unusual? Tell it in a one-line `.shippanda.json`. The same file 
 
 Anything it doesn't recognize shows as ⚠️ unverified, never as a false ✅.
 
-## Learn more
+## 🛡️ Built to be trusted
 
-The **[guide](https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md)** covers every command and option, exactly how verdicts are decided, the full list of supported tools, `.shippanda.json`, and the optional [Capsule](https://github.com/nitin33singh/shippanda/blob/main/SPEC.md) task file.
+- **No AI verdicts.** Every result comes from rules and evidence, so the same log always gives the same answer.
+- **Never a ✅ without proof.** When it can't tell, it says so.
+- **Nothing leaves your machine.** No account, no uploads, no network calls. Secrets are never printed, and neither are your prompts or your commands' output.
+- **Never in your way.** Hooks can't loop or crash your agent, and every finding can be accepted with a written reason.
 
-Works with Claude Code today. Requires Node.js 20+.
+## 📚 Learn more
 
-## Privacy
+The **[guide](https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md)** covers every command and option, exactly how verdicts are decided, how duplicates are found, all settings, and the optional [Capsule](https://github.com/nitin33singh/shippanda/blob/main/SPEC.md) task file. Works with Claude Code today. Requires Node.js 20+.
 
-Your session logs never leave your machine. ShipPanda prints commands with secrets redacted, and never prints your prompts or your commands' output.
-
-## Contributing
+## 🤝 Contributing
 
 Found a wrong verdict, or a tool ShipPanda doesn't know yet? Contributions of every size are welcome, from a bug report to a new feature. Start with [CONTRIBUTING.md](https://github.com/nitin33singh/shippanda/blob/main/CONTRIBUTING.md); everyone is expected to follow the [Code of Conduct](https://github.com/nitin33singh/shippanda/blob/main/CODE_OF_CONDUCT.md).
 
-## Like it?
+## ⭐ Like it?
 
-A ⭐ on GitHub or telling a friend helps more people find ShipPanda.
+A star on GitHub, or telling a friend, helps more people find ShipPanda.
 
-## License
-
-[MIT](https://github.com/nitin33singh/shippanda/blob/main/LICENSE)
+<p align="center"><sub>MIT licensed · made with 🐼 for everyone who has ever merged a "done" that wasn't</sub></p>

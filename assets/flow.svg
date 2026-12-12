@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="200" viewBox="0 0 880 200" role="img" aria-label="How it works: on every edit ShipPanda checks for copied code, secrets and lint errors. When the agent says done, it checks every claim against the session log. In CI, it fails the build on anything that must be fixed.">
+  <title>How ShipPanda works</title>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .t { font-size: 19px; font-weight: 700; fill: #1f2328; }
+      .s { font-size: 14px; fill: #59636e; }
+      .card { fill: #f6f8fa; stroke: #d1d9e0; }
+      .step { font-size: 13px; font-weight: 700; fill: #ffffff; }
+      @media (prefers-color-scheme: dark) {
+        .t { fill: #e6edf3; } .s { fill: #9198a1; } .card { fill: #161b22; stroke: #30363d; }
+      }
+    </style>
+  </defs>
+  <g class="sans">
+    <rect class="card" x="8" y="20" width="260" height="160" rx="14"/>
+    <circle cx="44" cy="58" r="16" fill="#0969da"/><text class="step" x="44" y="63" text-anchor="middle">1</text>
+    <text class="t" x="70" y="65">Every edit</text>
+    <text class="s" x="30" y="104">Copied code? Leaked key?</text>
+    <text class="s" x="30" y="126">Lint error? The agent hears</text>
+    <text class="s" x="30" y="148">right away and fixes it.</text>
+
+    <path d="M276 100 L304 100" stroke="#8c959f" stroke-width="3" stroke-linecap="round"/><path d="M296 92 L306 100 L296 108" stroke="#8c959f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect class="card" x="312" y="20" width="260" height="160" rx="14"/>
+    <circle cx="348" cy="58" r="16" fill="#8250df"/><text class="step" x="348" y="63" text-anchor="middle">2</text>
+    <text class="t" x="374" y="65">"Done!"</text>
+    <text class="s" x="334" y="104">Every "tests pass" claim is</text>
+    <text class="s" x="334" y="126">checked against what really</text>
+    <text class="s" x="334" y="148">ran, and when.</text>
+
+    <path d="M580 100 L608 100" stroke="#8c959f" stroke-width="3" stroke-linecap="round"/><path d="M600 92 L610 100 L600 108" stroke="#8c959f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect class="card" x="616" y="20" width="256" height="160" rx="14"/>
+    <circle cx="652" cy="58" r="16" fill="#1a7f37"/><text class="step" x="652" y="63" text-anchor="middle">3</text>
+    <text class="t" x="678" y="65">CI gate</text>
+    <text class="s" x="638" y="104">The same checks run in CI,</text>
+    <text class="s" x="638" y="126">so nothing slips through</text>
+    <text class="s" x="638" y="148">to main.</text>
+  </g>
+</svg>
