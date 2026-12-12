@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile, readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultClaudeDir, listClaudeSessionFiles, readClaudeSession } from "./adapters/claude-code.js";
 import { lintCapsule } from "./format/lint.js";
@@ -16,8 +16,12 @@ import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, projectInfo }
 import { evidenceLines, renderVerify } from "./verify/render.js";
 import { commandDir, eventInRepo, isInside } from "./verify/repo.js";
 import { writeFile } from "node:fs/promises";
+import { changedFiles, defaultBase } from "./gate/changes.js";
+import { runGate } from "./gate/gate.js";
+import { renderGate } from "./gate/render.js";
+import { runPostEditHook } from "./hooks/postEdit.js";
 
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 
 const HELP = `shippanda ${VERSION}: proof that your coding agent's "done" is really done
 
@@ -32,10 +36,15 @@ Usage:
       commands against what actually ran after the last code change.
       Uses this repo's agent sessions from the last 7 days (on main/master: the latest).
       Reads .shippanda.json for project-specific check commands, if present.
+  shippanda check [files...] [--base <ref>] [--warn-only] [--no-tools] [--json]
+      Quality, security and reuse gate for changed code: duplicated code, secrets,
+      and your own linters and scanners. Default: what this branch changed.
+  shippanda hook post-edit
+      Claude Code PostToolUse hook: runs the gate on every edit, feeds findings back.
   shippanda hook stop [--strict]
       Claude Code Stop hook: sends contradicted claims back to the agent.
   shippanda hook config
-      Print the Claude Code settings snippet that installs the Stop hook.
+      Print the Claude Code settings snippet that installs both hooks.
   shippanda lint [files...]
       Validate Capsule files (default: .capsule/*.capsule.md).
 
@@ -197,7 +206,10 @@ async function readStdin(): Promise<string> {
 }
 
 const HOOK_CONFIG = {
-  hooks: { Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop" }] }] },
+  hooks: {
+    PostToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: "shippanda hook post-edit" }] }],
+    Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop" }] }],
+  },
 };
 
 async function cmdHook(args: string[]) {
@@ -205,25 +217,59 @@ async function cmdHook(args: string[]) {
   if (name === "config") {
     process.stdout.write(
       "Add this to .claude/settings.json (project) or ~/.claude/settings.json (all projects).\n" +
-        "Requires `npm i -g shippanda`. Add --strict to also block on CI checks that didn't run.\n\n" +
+        "Requires `npm i -g shippanda`.\n" +
+        "  post-edit: checks every edit for duplicated code, secrets and your linters' errors.\n" +
+        "  stop: stops the agent from finishing with test/build claims the log contradicts\n" +
+        "        (add --strict to also block on CI checks that didn't run).\n\n" +
         JSON.stringify(HOOK_CONFIG, null, 2) +
         "\n",
     );
     return;
   }
-  if (name !== "stop") {
-    process.stderr.write(`Unknown hook "${name ?? ""}". Use: shippanda hook stop | shippanda hook config\n`);
+  if (name !== "stop" && name !== "post-edit") {
+    process.stderr.write(`Unknown hook "${name ?? ""}". Use: shippanda hook post-edit | stop | config\n`);
     process.exitCode = 2;
     return;
   }
   const { values } = parseArgs({ args: rest, options: { strict: { type: "boolean" } } });
   try {
-    const decision = await runStopHook(JSON.parse((await readStdin()) || "{}"), { strict: values.strict ?? false });
-    if (decision) process.stdout.write(JSON.stringify(decision) + "\n");
+    const input = JSON.parse((await readStdin()) || "{}");
+    const out = name === "stop" ? await runStopHook(input, { strict: values.strict ?? false }) : await runPostEditHook(input);
+    if (out) process.stdout.write(JSON.stringify(out) + "\n");
   } catch (e) {
-    // A hook must never break the agent: report and let it stop.
-    process.stderr.write(`shippanda hook stop: ${(e as Error).message}\n`);
+    // A hook must never break the agent: report and carry on.
+    process.stderr.write(`shippanda hook ${name}: ${(e as Error).message}\n`);
   }
+}
+
+async function cmdCheck(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      base: { type: "string" },
+      json: { type: "boolean" },
+      "warn-only": { type: "boolean" },
+      "no-tools": { type: "boolean" },
+    },
+  });
+  const project = projectInfo(process.cwd());
+  for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
+  const base = values.base ?? defaultBase(project.root);
+  const files = positionals.length
+    ? positionals.map((f) => relative(project.root, resolve(process.cwd(), f)))
+    : changedFiles(project.root, base);
+  const result = await runGate({
+    root: project.root,
+    files,
+    base,
+    config: { ...project.config.gate, ...(values["warn-only"] ? { warnOnly: true } : {}) },
+    ignored: project.ignored,
+    noTools: values["no-tools"] ?? false,
+  });
+  const shortBase = /^[0-9a-f]{40}$/.test(base) ? base.slice(0, 7) : base;
+  process.stdout.write(values.json ? JSON.stringify(result, null, 2) + "\n" : renderGate(result, { base: shortBase }));
+  if (result.findings.some((f) => f.level === "fail")) process.exitCode = 1;
 }
 
 async function cmdLint(files: string[]) {
@@ -264,6 +310,8 @@ async function main(argv: string[]) {
       return cmdVerify(rest);
     case "hook":
       return cmdHook(rest);
+    case "check":
+      return cmdCheck(rest);
     case "-v":
     case "--version":
       process.stdout.write(VERSION + "\n");

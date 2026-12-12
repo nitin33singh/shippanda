@@ -6,6 +6,7 @@ Thanks for wanting to help! 🐼 ShipPanda is small and friendly, and every cont
 
 - **Report a wrong verdict.** A ❌ or ⚠️ that should have been ✅ (or the other way round) is the most valuable bug report we can get. Please include the commands the agent ran, in order, with anything private removed.
 - **Teach ShipPanda your stack.** If it doesn't recognize your test, lint, typecheck or build command, or your CI or task runner, open an issue or add it yourself. Most of these are a line in [`src/verify/commands.ts`](src/verify/commands.ts) plus a test.
+- **Add a linter or scanner to `shippanda check`.** Each tool is a small adapter in [`src/gate/tools.ts`](src/gate/tools.ts): how to find it, which files it takes, and how to read its JSON output. It must only run when the project has the tool installed and configured, and never need the network.
 - **Improve the docs.** If something confused you, it will confuse others.
 - **Pick up an issue.** Issues labelled `good first issue` are a good start. Comment on an issue before starting something big, so nobody's work is wasted.
 

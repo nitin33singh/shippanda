@@ -1,7 +1,7 @@
 {
   "name": "shippanda",
-  "version": "0.3.1",
-  "description": "Checks your coding agent's \"tests pass\" claims against what actually ran, and against your CI. Local, rule-based, no uploads.",
+  "version": "0.4.0",
+  "description": "Checks your coding agent's work: \"tests pass\" claims against what actually ran, and every edit for copied code, leaked secrets and lint errors. Local, rule-based, no uploads.",
   "type": "module",
   "bin": {
     "shippanda": "dist/cli.js"
@@ -28,7 +28,11 @@
     "context",
     "tokens",
     "verification",
-    "capsule"
+    "capsule",
+    "duplicate-code",
+    "secrets",
+    "code-quality",
+    "lint"
   ],
   "author": "Nitin Singh",
   "license": "MIT",

@@ -2,20 +2,30 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/nitin33singh/shippanda/blob/main/schema/shippanda-config.json",
   "title": ".shippanda.json",
-  "description": "Project settings for ShipPanda verify.",
+  "description": "Project settings for ShipPanda (verify and check).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "checks": {
       "description": "Commands this project uses as checks, in addition to the ones ShipPanda recognizes. A command matches when it starts with one of these.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "test": { "$ref": "#/definitions/commands" },
-        "typecheck": { "$ref": "#/definitions/commands" },
-        "lint": { "$ref": "#/definitions/commands" },
-        "build": { "$ref": "#/definitions/commands" }
+        "test": {
+          "$ref": "#/definitions/commands"
+        },
+        "typecheck": {
+          "$ref": "#/definitions/commands"
+        },
+        "lint": {
+          "$ref": "#/definitions/commands"
+        },
+        "build": {
+          "$ref": "#/definitions/commands"
+        }
       }
     },
     "ignorePaths": {
@@ -25,9 +35,100 @@
     "ci": {
       "description": "Commands your CI runs, if ShipPanda can't read your CI config.",
       "$ref": "#/definitions/commands"
+    },
+    "gate": {
+      "description": "Settings for `shippanda check` and the post-edit hook.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "warnOnly": {
+          "type": "boolean",
+          "description": "Report everything as a warning; never fail or block."
+        },
+        "duplicates": {
+          "enum": [
+            "warn",
+            "fail",
+            "off"
+          ],
+          "description": "How duplicated code is reported. Default: warn."
+        },
+        "minDuplicateLines": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Smallest duplicate worth reporting, in lines of logic. Default: 6."
+        },
+        "minDuplicateTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Smallest duplicate worth reporting, in tokens. Default: 60."
+        },
+        "duplicatesInTests": {
+          "type": "boolean",
+          "description": "Also check test code for duplicates. Default: false, since tests repeat setup on purpose."
+        },
+        "disable": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "duplicates",
+              "secrets",
+              "eslint",
+              "ruff",
+              "shellcheck",
+              "php",
+              "gitleaks",
+              "semgrep"
+            ]
+          },
+          "description": "Checks or tools to skip."
+        },
+        "ignore": {
+          "type": "array",
+          "description": "Findings to accept. Each needs a reason.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Same patterns as ignorePaths."
+              },
+              "check": {
+                "enum": [
+                  "duplicate",
+                  "secret",
+                  "lint",
+                  "security"
+                ]
+              },
+              "rule": {
+                "type": "string",
+                "description": "Only this rule, e.g. aws-access-key or no-console."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 3,
+                "description": "Why this is OK."
+              }
+            }
+          }
+        }
+      }
     }
   },
   "definitions": {
-    "commands": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
   }
 }

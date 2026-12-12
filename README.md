@@ -50,7 +50,7 @@ That's it. No account, no config, no API key. Everything runs on your machine an
 
 ## Catch it before the agent says "done"
 
-Add ShipPanda as a Claude Code **Stop hook**, and the agent can't finish with a claim the log contradicts. It gets told what's wrong and keeps working:
+Add ShipPanda as a Claude Code **hook**, and the agent can't finish with a claim the log contradicts. It gets told what's wrong and keeps working:
 
 > ShipPanda: your final message doesn't match what actually ran after your last code change.
 > – You said "All tests pass", but the tests last ran 13:58:40, before the last code change (14:07:12).
@@ -61,7 +61,37 @@ npm i -g shippanda
 shippanda hook config     # prints the snippet to paste into .claude/settings.json
 ```
 
+The same snippet also turns on the per-edit check described below.
+
 It never blocks twice in a row, so it can't trap your agent in a loop.
+
+## Stop copy-paste and leaked keys while the agent writes
+
+Agents love writing code from scratch. You already have `toDisplayDate()` in `utils/date.ts`, and five minutes later there's a brand-new `formatInvoiceDate()` doing the same thing under different names. Nobody notices until there are four of them.
+
+ShipPanda checks every edit the moment the agent makes it:
+
+```
+$ npx shippanda check
+
+ShipPanda check · 2 changed files · compared with main
+
+✖ secret    src/invoice.ts:1  AWS access key (AKIA…) → move it to an environment variable or secret store
+⚠ duplicate src/invoice.ts:2-10  formatInvoiceDate() has the same code as toDisplayDate() in src/utils/date.ts:1-9
+            (with renamed names) → reuse toDisplayDate() instead, or extract a shared helper
+✖ lint      src/api.php:14  php -l syntax: syntax error, unexpected token "}"
+
+Result: 2 to fix · 1 warning   (checked: duplicates, secrets, php -l)
+```
+<sup>Example output, shortened.</sup>
+
+- **Reuse first:** finds code that copies something already in your repo, even with every variable renamed, and points to the original.
+- **No leaked keys:** catches API keys, tokens, private keys and passwords in URLs, without ever printing them.
+- **Your own rules:** runs the linters and scanners your project already uses (ESLint, Ruff, ShellCheck, PHP, gitleaks, Semgrep) on the changed lines only.
+
+It only looks at what *changed*, so years of old code don't bury the one new problem. Boilerplate like imports, getters and test setup is left alone.
+
+As a hook, the agent hears about it right after the edit, while it can still fix it cheaply. Real problems stop it; a duplicate is a friendly heads-up, mentioned once. In CI, `shippanda check` fails the build on anything that must be fixed.
 
 ## See where your tokens go
 
@@ -75,7 +105,7 @@ A quick look at your own habits, from your local logs: how much context your age
 
 JavaScript, TypeScript, Python, PHP, Go, Rust, Java, Kotlin, .NET, Ruby, Swift, C/C++, Elixir, Dart and more. It understands npm scripts, Makefiles, justfiles and friends, and compares against what your CI will really run: GitHub Actions, GitLab, CircleCI, Bitbucket, Azure, Jenkins and others.
 
-Using something unusual? Tell it in a one-line `.shippanda.json`:
+Using something unusual? Tell it in a one-line `.shippanda.json`. The same file lets you accept a finding, with a written reason:
 
 ```json
 { "checks": { "test": ["./scripts/run-tests.sh"] } }

@@ -30,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -39,3 +41,5 @@ jobs:
       - run: node dist/cli.js --version
       - run: node dist/cli.js lint examples/login-rate-limit.capsule.md
       - run: node dist/cli.js stats --dir /nonexistent
+      # ShipPanda checks its own changes: copied code, secrets, lint.
+      - run: node dist/cli.js check --base origin/main

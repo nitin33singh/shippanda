@@ -6,7 +6,8 @@ Everything ShipPanda does, in detail. For the short version, see the [README](..
 - [`shippanda verify`](#shippanda-verify): how verdicts are decided
 - [Languages, CI and task runners](#languages-ci-and-task-runners)
 - [`.shippanda.json`](#shippandajson)
-- [`shippanda hook stop`](#shippanda-hook-stop-claude-code)
+- [`shippanda check`](#shippanda-check): duplicates, secrets and your linters on changed code
+- [Hooks](#hooks-claude-code): `post-edit` and `stop`
 - [`shippanda stats`](#shippanda-stats), [`timeline`](#shippanda-timeline), [`lint`](#shippanda-lint)
 - [The Capsule format](#the-capsule-format)
 - [Privacy](#privacy) · [Development](#development)
@@ -108,10 +109,72 @@ Optional, at the repo root:
 | `checks` | Commands that count as `test`, `typecheck`, `lint` or `build`. A command matches when it starts with an entry, so `./scripts/test.sh --ci` matches `./scripts/test.sh`. |
 | `ignorePaths` | Edits to these paths don't make checks stale. `dir/` matches everything under it, `*` matches within a path segment, `**` across segments, and a pattern without `/` matches file names. Docs and `.capsule/` are always ignored. |
 | `ci` | Commands your CI runs, if your CI config isn't one of the formats above. |
+| `gate` | Settings for `shippanda check` and the post-edit hook. See [Gate settings](#gate-settings). |
 
-### `shippanda hook stop` (Claude Code)
+### `shippanda check`
 
-Stops the agent from finishing with a claim the log contradicts: it gets the problems back and keeps working. It never blocks twice in a row, so it can't trap the agent in a loop, and it never blocks on errors.
+Checks the code you (or your agent) changed, and only the changed lines:
+
+```sh
+shippanda check                  # everything this branch changed, compared with main
+shippanda check src/a.ts         # specific files
+shippanda check --base HEAD      # only uncommitted changes
+```
+
+| Check | What it finds | Level |
+|---|---|---|
+| **Duplicates** | Code that repeats something already in the repo: identical copies, and copies with renamed variables (same structure). Points to the original and, when it can, names the function to reuse. | ⚠ warning (configurable) |
+| **Secrets** | AWS, GitHub, GitLab, Slack, Stripe, Google, npm, OpenAI and Anthropic keys, private keys, and passwords in URLs. The value is never printed. | ✖ must fix |
+| | A hard-coded `password = "…"` or `api_key = "…"` that doesn't look like a placeholder. | ⚠ warning |
+| **Your linters and scanners** | Runs the tools your project already has, only when installed and configured in the repo, on the changed files: ESLint, Ruff, ShellCheck, `php -l`, gitleaks, Semgrep (local rule files only). | errors ✖, warnings ⚠ |
+
+Findings outside the changed lines are dropped, so old problems don't bury new ones.
+
+**How duplicates are found.** Every code file in the repo is split into tokens (comments dropped), names and literals are replaced by placeholders, and fingerprints of 15-token sequences are stored in a cache in `~/.cache/shippanda` (never in your repo). After the first run, only changed files are re-read. A match is reported when it covers at least 60 tokens and 6 lines of logic, and is skipped when it's boilerplate:
+- code that repeats one small pattern, like getter/setter lists, constants or imports;
+- fingerprints that appear in many places;
+- lines that are only imports, braces or annotations.
+
+Test code is skipped by default, since tests repeat setup on purpose. Duplicates in vendored, generated, minified and build folders are never reported.
+
+It catches copy-paste and renamed copies. It doesn't catch a reimplementation written in a genuinely different way.
+
+Options: `--json` for machine-readable output, `--warn-only` to never fail, `--no-tools` to run only the built-in checks. Exit code is `1` when anything must be fixed.
+
+**In CI**, for example in GitHub Actions:
+
+```yaml
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- run: npx shippanda check --base origin/main
+```
+
+#### Gate settings
+
+In `.shippanda.json`:
+
+```json
+{
+  "gate": {
+    "duplicates": "warn",
+    "disable": ["semgrep"],
+    "ignore": [
+      { "path": "test/fixtures/", "check": "secret", "reason": "fake keys used by tests" }
+    ]
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `warnOnly` | Report everything as a warning; never fail or block. Good for trying it out. |
+| `duplicates` | `"warn"` (default), `"fail"` or `"off"`. |
+| `minDuplicateLines`, `minDuplicateTokens` | Smallest duplicate worth reporting. Defaults: 6 lines of logic, 60 tokens. |
+| `duplicatesInTests` | Also check test code for duplicates. Default `false`. |
+| `disable` | Skip checks or tools: `duplicates`, `secrets`, `eslint`, `ruff`, `shellcheck`, `php`, `gitleaks`, `semgrep`. |
+| `ignore` | Accept findings. Each entry needs a `path` and a `reason`, and can narrow to a `check` (`duplicate`, `secret`, `lint`, `security`) and a `rule`. An entry without a reason is rejected. |
+
+### Hooks (Claude Code)
 
 ```sh
 npm i -g shippanda
@@ -119,10 +182,25 @@ shippanda hook config      # prints the settings snippet below
 ```
 
 ```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "shippanda hook stop" } ] } ] } }
+{
+  "hooks": {
+    "PostToolUse": [ { "matcher": "Edit|Write|MultiEdit", "hooks": [ { "type": "command", "command": "shippanda hook post-edit" } ] } ],
+    "Stop": [ { "hooks": [ { "type": "command", "command": "shippanda hook stop" } ] } ]
+  }
+}
 ```
 
-Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (all projects). Use `shippanda hook stop --strict` to also block when a CI check didn't run after the last change.
+Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (all projects). You can use either hook on its own.
+
+**`post-edit`** runs `shippanda check` on the file the agent just edited, compared with your last commit:
+- Must-fix findings (secrets, lint errors) go straight back to the agent, which fixes them before carrying on.
+- Warnings (like a duplicate) are passed along as a heads-up, once per session, so the agent isn't nagged.
+- A clean edit produces no output.
+- On a typical file it takes well under a second. Your own linters add their usual time.
+
+**`stop`** stops the agent from finishing with a claim the log contradicts: it gets the problems back and keeps working. It never blocks twice in a row, so it can't trap the agent in a loop. Use `shippanda hook stop --strict` to also block when a CI check didn't run after the last change.
+
+Neither hook ever breaks your agent: on an error it reports and steps aside.
 
 ### `shippanda stats`
 
@@ -219,6 +297,7 @@ budget: 800
 - Logs are read locally and never uploaded.
 - `stats` prints aggregates only, never prompt text.
 - `timeline` and `verify` print commands with common secret patterns redacted. `verify` reads command output to tell pass from fail, but never prints it.
+- `check` never prints a secret it finds, only its type and first characters. Its duplicate index lives in `~/.cache/shippanda`, outside your repo. It runs no tool that needs the network: Semgrep only with your own local rule files, with metrics off.
 
 ## Development
 
