@@ -11,6 +11,10 @@ import { readClaudeSession } from "../adapters/claude-code.js";
 import { cacheDir } from "../gate/repoIndex.js";
 import { branchSlug, defaultCapsulePath, findCapsule, headCommit, isUnfilled, newCapsule } from "../memory/capsuleFile.js";
 import { loadCapsule } from "../memory/load.js";
+import { changedFiles, defaultBase } from "../gate/changes.js";
+import { runGate } from "../gate/gate.js";
+import { gateEvidence } from "../gate/render.js";
+import { currentReviewEvidence } from "../handoff/reviewResult.js";
 import { saveCapsule } from "../memory/save.js";
 import type { Session } from "../session/types.js";
 import { projectInfo, type ProjectInfo } from "../verify/project.js";
@@ -81,7 +85,7 @@ function ensureCapsule(project: ProjectInfo): string {
 }
 
 /** Called from the Stop hook after claim checks. */
-export function checkpointOnStop(input: HookInput, session: Session, project: ProjectInfo): MemoryOutput | null {
+export async function checkpointOnStop(input: HookInput, session: Session, project: ProjectInfo): Promise<MemoryOutput | null> {
   const cfg = project.config.memory;
   if (cfg.enabled === false || !session.calls.length) return null;
   const threshold = cfg.checkpointTokens ?? DEFAULT_CHECKPOINT_TOKENS;
@@ -97,7 +101,7 @@ export function checkpointOnStop(input: HookInput, session: Session, project: Pr
     (e) => e.kind === "edit" && e.call >= crossed && e.files.some((f) => real(expand(f, e.cwd)) === abs),
   );
   const report = verifyProject([session], project);
-  saveCapsule(project, path, [session], report);
+  saveCapsule(project, path, [session], report, await quickGateEvidence(project));
 
   if (!updated || isUnfilled(readFileSync(abs, "utf8"))) {
     if (input.stop_hook_active || (state.asked && context < state.asked + STEP)) return null;
@@ -138,6 +142,20 @@ export function runSessionStartHook(input: HookInput): MemoryOutput | null {
 }
 
 /** PreCompact: refreshes the capsule's facts before the agent's context is compacted. */
+/** Built-in checks only (copied code, secrets): fast enough for a hook. */
+async function quickGateEvidence(project: ProjectInfo): Promise<string[]> {
+  try {
+    const base = defaultBase(project.root);
+    const r = await runGate({ root: project.root, files: changedFiles(project.root, base), base, config: project.config.gate, ignored: project.ignored, noTools: true, indexBudgetMs: 1500 });
+    return [
+      ...gateEvidence(r, { duplicatesChecked: project.config.gate.duplicates !== "off" }).filter((l) => !l.startsWith("- quality")),
+      ...currentReviewEvidence(project.root, base),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 export async function runPreCompactHook(input: HookInput): Promise<null> {
   if (!input.transcript_path) return null;
   const session = await readClaudeSession(input.transcript_path);
@@ -145,6 +163,6 @@ export async function runPreCompactHook(input: HookInput): Promise<null> {
   const project = projectInfo(input.cwd ?? session.cwd ?? process.cwd());
   if (project.config.memory.enabled === false) return null;
   const path = findCapsule(project.root, project.branch);
-  if (path) saveCapsule(project, path, [session], verifyProject([session], project));
+  if (path) saveCapsule(project, path, [session], verifyProject([session], project), await quickGateEvidence(project));
   return null;
 }

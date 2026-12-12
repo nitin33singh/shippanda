@@ -17,18 +17,19 @@ import { evidenceLines, renderVerify } from "./verify/render.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { changedFiles, defaultBase } from "./gate/changes.js";
 import { runGate } from "./gate/gate.js";
-import { renderGate } from "./gate/render.js";
+import { gateEvidence, renderGate } from "./gate/render.js";
 import { runPostEditHook } from "./hooks/postEdit.js";
 import { runPreCompactHook, runSessionStartHook } from "./hooks/memory.js";
 import { branchSlug, defaultCapsulePath, findCapsule, headCommit, newCapsule } from "./memory/capsuleFile.js";
 import { applyCandidates, compileContext, contextLines, taskText } from "./memory/compile.js";
 import { loadCapsule } from "./memory/load.js";
+import { findSpec, importCriteria } from "./memory/specs.js";
 import { saveCapsule } from "./memory/save.js";
 import { buildHandoff } from "./handoff/build.js";
 import { postReceipt } from "./handoff/github.js";
 import { reviewBrief, reviewDiff } from "./handoff/review.js";
+import { currentReviewEvidence, parseReview, runReviewer, storeReview } from "./handoff/reviewResult.js";
 import { renderShip, shipDecision } from "./handoff/ship.js";
-import { spawn } from "node:child_process";
 
 const VERSION = "0.5.0";
 
@@ -48,21 +49,26 @@ Usage:
   shippanda check [files...] [--base <ref>] [--warn-only] [--no-tools] [--json]
       Quality, security and reuse gate for changed code: duplicated code, secrets,
       and your own linters and scanners. Default: what this branch changed.
-  shippanda capsule [show | new --task "…" | compile | save | path]
+  shippanda capsule [show | new --task "…" | import [--from <spec>] | compile | save | path]
       This branch's task memory (.capsule/<branch>.capsule.md): show what a new session
-      loads, create one, find existing code and installed libraries to reuse for the task
-      (compile; also runs on new), or refresh file outlines and evidence (save).
+      loads, create one, import acceptance criteria from a Spec Kit, OpenSpec or Kiro spec
+      (also runs on new), find existing code and libraries to reuse (compile; also runs
+      on new), or refresh file outlines and evidence (save).
   shippanda pr [--base <ref>] [--post]
       A receipt for reviewers: the task, what was proven, what the gate found, and
       changes the task doesn't explain. --post adds it to the branch's pull request
       (through your own gh CLI), updating ShipPanda's earlier comment.
-  shippanda ship [--base <ref>] [--strict] [--post] [--summary <file>]
+  shippanda ship [--base <ref>] [--strict] [--audit] [--post] [--summary <file>]
       The merge gate: fails on secrets, lint errors, failing acceptance-criterion tests,
       contradicted claims and broken capsules; warns on what's unproven. --strict also
-      fails on copied code, drift and criteria with no test. Exit 1 = not ready.
-  shippanda review [--base <ref>] [--run "<command>"] [--max-diff-lines <n>]
+      fails on copied code, drift and criteria with no test. --audit also checks
+      dependencies with npm audit, pip-audit, composer audit or osv-scanner (needs the
+      network). Exit 1 = not ready.
+  shippanda review [--base <ref>] [--run "<command>" | --import <file>] [--max-diff-lines <n>]
       A compact brief for an independent reviewer: task, decisions, findings and diff,
-      without the coding agent's conversation. --run pipes it to a command you choose.
+      without the coding agent's conversation. --run pipes it to a command you choose
+      (or review.command in .shippanda.json); --import reads an answer you saved.
+      Findings are recorded for this diff: high ones fail ship.
   shippanda hook session-start | post-edit | pre-compact | stop [--strict]
       Claude Code hooks: reload the capsule at session start, check every edit, save the
       capsule before compaction, and check claims (and save the task) when the agent stops.
@@ -156,7 +162,7 @@ async function cmdVerify(args: string[]) {
 
   if (values.capsule) {
     const text = await readFile(values.capsule, "utf8");
-    await writeFile(values.capsule, replaceEvidence(text, evidenceLines(report)));
+    await writeFile(values.capsule, replaceEvidence(text, [...evidenceLines(report), ...(await fullGateEvidence(project))]));
   }
   const { claimSource: _omit, ...publicReport } = report;
   process.stdout.write(values.json ? JSON.stringify(publicReport, null, 2) + "\n" : renderVerify(report, project));
@@ -223,6 +229,27 @@ async function cmdHook(args: string[]) {
   }
 }
 
+/** Quality, security and reuse evidence from a full gate run on the branch's changes. */
+async function fullGateEvidence(project: ProjectInfo): Promise<string[]> {
+  const base = defaultBase(project.root);
+  const r = await runGate({ root: project.root, files: changedFiles(project.root, base), base, config: project.config.gate, ignored: project.ignored });
+  return [...gateEvidence(r, { duplicatesChecked: project.config.gate.duplicates !== "off" }), ...currentReviewEvidence(project.root, base)];
+}
+
+/** Adds the branch's spec criteria (Spec Kit, OpenSpec, Kiro) to the capsule. Returns whether a spec was found. */
+function importSpecInto(project: ProjectInfo, path: string, from: string | undefined, quiet: boolean): boolean {
+  const spec = findSpec(project.root, project.branch, from ? relative(project.root, resolve(from)) : undefined);
+  if (!spec) {
+    if (!quiet) process.stderr.write("No spec found for this branch (specs/, openspec/changes/ or .kiro/specs/). Point to one with --from <file>.\n");
+    return false;
+  }
+  const full = join(project.root, path);
+  const r = importCriteria(readFileSync(full, "utf8"), spec);
+  writeFileSync(full, r.text);
+  process.stdout.write(`Imported ${r.added} acceptance criteria from ${spec.files.join(", ")} (${spec.kind}).\n`);
+  return true;
+}
+
 /** Finds reuse candidates for the task and writes them into the capsule's Context. */
 function compileInto(project: ProjectInfo, path: string | null, task: string, opts: { max?: string; dryRun?: boolean }) {
   const max = Number(opts.max ?? 8);
@@ -232,7 +259,8 @@ function compileInto(project: ProjectInfo, path: string | null, task: string, op
     return;
   }
   const lines = contextLines(c);
-  process.stdout.write(`Searched ${c.filesScanned} file(s) for ${c.terms.map((t) => `"${t}"`).join(", ")}${c.complete ? "" : " (stopped early: large repo)"}.\n`);
+  const shown = c.terms.slice(0, 10).map((t) => `"${t}"`).join(", ") + (c.terms.length > 10 ? `, +${c.terms.length - 10} more` : "");
+  process.stdout.write(`Searched ${c.filesScanned} file(s) for ${shown}${c.complete ? "" : " (stopped early: large repo)"}.\n`);
   if (lines.length === 0) process.stdout.write("No existing code or installed library matches the task.\n");
   else process.stdout.write(`Reuse candidates:\n${lines.map((l) => `  ${l.slice(2)}`).join("\n")}\n`);
   if (opts.dryRun || !path) return;
@@ -245,7 +273,14 @@ async function cmdCapsule(args: string[]) {
   const [sub = "show", ...rest] = args;
   const { values } = parseArgs({
     args: rest,
-    options: { task: { type: "string" }, dir: { type: "string" }, since: { type: "string" }, max: { type: "string" }, "dry-run": { type: "boolean" } },
+    options: {
+      task: { type: "string" },
+      dir: { type: "string" },
+      since: { type: "string" },
+      max: { type: "string" },
+      "dry-run": { type: "boolean" },
+      from: { type: "string" },
+    },
   });
   const project = projectInfo(process.cwd());
   for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
@@ -267,7 +302,18 @@ async function cmdCapsule(args: string[]) {
       newCapsule({ id: branchSlug(project.branch ?? "main"), task: values.task ?? project.branch ?? "task", branch: project.branch, base: headCommit(project.root) }),
     );
     process.stdout.write(`Created ${path}. Fill in Intent and Next, or let your agent do it.\n`);
-    if (values.task) compileInto(project, path, values.task, { max: values.max });
+    importSpecInto(project, path, values.from, true);
+    const text = readFileSync(join(project.root, path), "utf8");
+    if (values.task || taskText(text).includes("\n")) compileInto(project, path, values.task ?? taskText(text), { max: values.max });
+    return;
+  }
+  if (sub === "import") {
+    if (!found) {
+      process.stderr.write("No capsule for this branch yet. Create one with: shippanda capsule new (it imports the spec too)\n");
+      process.exitCode = 1;
+      return;
+    }
+    if (!importSpecInto(project, found, values.from, false)) process.exitCode = 1;
     return;
   }
   if (sub === "compile" && (found || (values.task && values["dry-run"]))) {
@@ -283,12 +329,12 @@ async function cmdCapsule(args: string[]) {
   if (sub === "save") {
     const since = values.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
     const sessions = branchSessions(await loadSessions({ dir: values.dir, since, onSkip }), project);
-    const r = saveCapsule(project, found, sessions, sessions.length ? verifyProject(sessions, project) : null);
+    const r = saveCapsule(project, found, sessions, sessions.length ? verifyProject(sessions, project) : null, await fullGateEvidence(project));
     process.stdout.write(`Saved ${r.path}: ${r.refs} file outline(s), ${r.evidence} evidence item(s), from ${sessions.length} session(s).\n`);
     return;
   }
   if (sub !== "show") {
-    process.stderr.write(`Unknown: shippanda capsule ${sub}. Use: show | new | compile | save | path\n`);
+    process.stderr.write(`Unknown: shippanda capsule ${sub}. Use: show | new | import | compile | save | path\n`);
     process.exitCode = 2;
     return;
   }
@@ -338,10 +384,17 @@ async function cmdPr(args: string[]) {
 async function cmdShip(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { ...HANDOFF_OPTIONS, strict: { type: "boolean" }, post: { type: "boolean" }, summary: { type: "string" }, json: { type: "boolean" } },
+    options: {
+      ...HANDOFF_OPTIONS,
+      strict: { type: "boolean" },
+      post: { type: "boolean" },
+      summary: { type: "string" },
+      json: { type: "boolean" },
+      audit: { type: "boolean" },
+    },
   });
   const { project, sessions } = await handoffInputs(values);
-  const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
+  const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"], audit: values.audit });
   const r = shipDecision(h, { strict: values.strict });
   process.stdout.write(values.json ? JSON.stringify({ ready: r.failures.length === 0, ...r }, null, 2) + "\n" : renderShip(h, r, project.branch));
   // In GitHub Actions, the receipt goes on the run's summary page by default.
@@ -360,21 +413,41 @@ async function cmdShip(args: string[]) {
 async function cmdReview(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { ...HANDOFF_OPTIONS, run: { type: "string" }, "max-diff-lines": { type: "string" } },
+    options: { ...HANDOFF_OPTIONS, run: { type: "string" }, import: { type: "string" }, "max-diff-lines": { type: "string" } },
   });
   const { project, sessions } = await handoffInputs(values);
   const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
+  const save = (command: string, answer: string) => {
+    const findings = parseReview(answer);
+    storeReview(project.root, { diffHash: h.diffHash, at: new Date().toISOString(), command, findings });
+    const high = findings.filter((f) => f.severity === "high").length;
+    process.stderr.write(
+      `\nShipPanda recorded ${findings.length} review finding(s) for this diff (${high} high). They show in shippanda pr and ship; high findings fail ship.\n`,
+    );
+  };
+  if (values.import) {
+    const answer = values.import === "-" ? readFileSync(0, "utf8") : readFileSync(values.import, "utf8");
+    save("import", answer);
+    return;
+  }
   const max = Number(values["max-diff-lines"] ?? 1500);
   const { diff, truncated } = reviewDiff(project.root, h.base, Number.isFinite(max) && max > 0 ? max : 1500);
   const brief = reviewBrief({ capsule: h.capsule, receipt: h.receipt, diff, truncated });
-  if (!values.run) {
+  const command = values.run ?? project.config.review.command;
+  if (!command) {
     process.stdout.write(brief);
-    process.stderr.write(`(review brief: about ${Math.ceil(brief.length / 4)} tokens. Pipe it to any reviewer, e.g. --run "claude -p")\n`);
+    process.stderr.write(
+      `(review brief: about ${Math.ceil(brief.length / 4)} tokens. Run it with --run "claude -p", or save a reviewer's answer with --import <file>)\n`,
+    );
     return;
   }
-  const child = spawn(values.run, { shell: true, stdio: ["pipe", "inherit", "inherit"], cwd: project.root });
-  child.stdin.end(brief);
-  await new Promise<void>((done) => child.on("close", (code) => ((process.exitCode = code ?? 1), done())));
+  const r = await runReviewer(command, brief, project.root, true);
+  if (r.code !== 0) {
+    process.stderr.write(`shippanda review: the reviewer command exited with ${r.code ?? "an error"}; nothing recorded.\n`);
+    process.exitCode = 1;
+    return;
+  }
+  save(command, r.output);
 }
 
 async function cmdCheck(args: string[]) {

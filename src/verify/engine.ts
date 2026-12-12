@@ -6,7 +6,7 @@ import { CHECK_CLASSES, type CommandClass, hasPipefail, segmentsOf, unwrap } fro
 import { outputSignal } from "./output.js";
 import type { Scripts } from "./project.js";
 import { eventInRepo, isCodeEdit } from "./repo.js";
-import { CHECK_ORDER, type CheckClass, checkClassesOf, isPartialTest } from "./scripts.js";
+import { CHECK_ORDER, type CheckClass, checkClassesOf, checkCommandCount, isPartialTest } from "./scripts.js";
 
 export type Status = "verified" | "unverified" | "contradicted";
 export type RunResult = "pass" | "fail" | "unknown";
@@ -152,7 +152,7 @@ export function verify(input: VerifyInput): VerifyReport {
     if (e.kind !== "command") return;
     const checks = checkClassesOf(e.cmd, scripts);
     if (checks.size === 0) return;
-    const { result, note } = runResult(e.cmd, e.exit, e.outputTail, scripts, checks.size);
+    const { result, note } = runResult(e.cmd, e.exit, e.outputTail, scripts, checkCommandCount(e.cmd, scripts));
     runs.push({ idx, checks, run: { cmd: e.cmd, t, result, note, partial: checks.has("test") && isPartialTest(e.cmd, scripts) }, tail: e.outputTail });
   });
   const delegatedAfter = (idx: number) =>

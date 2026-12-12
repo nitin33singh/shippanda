@@ -78,7 +78,13 @@
               "shellcheck",
               "php",
               "gitleaks",
-              "semgrep"
+              "semgrep",
+              "tsc",
+              "mypy",
+              "phpstan",
+              "prettier",
+              "golangci-lint",
+              "clippy"
             ]
           },
           "description": "Checks or tools to skip."
@@ -104,7 +110,10 @@
                   "duplicate",
                   "secret",
                   "lint",
-                  "security"
+                  "security",
+                  "typecheck",
+                  "format",
+                  "dependency"
                 ]
               },
               "rule": {
@@ -118,6 +127,11 @@
               }
             }
           }
+        },
+        "typecheckOnEdit": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also run slow checks (tsc, mypy, phpstan, golangci-lint, clippy) after each edit. By default they run in `check` and `ship` only."
         }
       }
     },
@@ -134,6 +148,28 @@
         "enabled": {
           "type": "boolean",
           "description": "Turn the memory hooks off. Default: true."
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An independent reviewer that sees the task, the diff and the check results, but not the coding agent's conversation.",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Command that reads the review brief on stdin and prints findings, e.g. \"claude -p\". ShipPanda calls no AI model itself."
+        },
+        "onStop": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run the reviewer when the agent stops, once per diff, and send high-severity findings back. Needs `command`."
+        },
+        "minChangedLines": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 20,
+          "description": "Skip the review on stop for diffs smaller than this."
         }
       }
     }

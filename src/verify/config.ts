@@ -30,9 +30,20 @@ export interface GateConfig {
   minDuplicateTokens?: number;
   /** Also check test code for duplicates (default false: tests repeat setup on purpose). */
   duplicatesInTests?: boolean;
+  /** Also run whole-project typecheckers after every edit (slower). Default: only in check, ship and CI. */
+  typecheckOnEdit?: boolean;
   /** Checks or tools to skip: "duplicates", "secrets", "eslint", "ruff", "shellcheck", "php", "gitleaks", "semgrep". */
   disable?: string[];
   ignore?: GateIgnore[];
+}
+
+export interface ReviewConfig {
+  /** The reviewer command: gets the brief on its input, answers with findings. */
+  command?: string;
+  /** Run the reviewer when the agent stops (once per diff). Needs `command`. */
+  onStop?: boolean;
+  /** Skip automatic reviews of smaller diffs. Default 20 changed lines. */
+  minChangedLines?: number;
 }
 
 export interface MemoryConfig {
@@ -48,6 +59,7 @@ export interface ShipPandaConfig {
   ci: string[];
   gate: GateConfig;
   memory: MemoryConfig;
+  review: ReviewConfig;
 }
 
 /** A settings object: checks it is one and reports unknown keys. Returns null when absent or invalid. */
@@ -69,6 +81,17 @@ function take<T extends object>(raw: Record<string, any>, out: T, key: keyof T &
 }
 const isBool = (v: any) => typeof v === "boolean";
 
+function parseReviewConfig(raw: any, errors: string[]): ReviewConfig {
+  const r = section(raw, "review", ["command", "onStop", "minChangedLines"], errors);
+  const out: ReviewConfig = {};
+  if (!r) return out;
+  take(r, out, "command", "review", (v) => typeof v === "string" && v.trim().length > 0, "a command", errors);
+  take(r, out, "onStop", "review", isBool, "true or false", errors);
+  take(r, out, "minChangedLines", "review", (v) => Number.isInteger(v) && v >= 0, "a whole number", errors);
+  if (out.onStop && !out.command) errors.push(`review.onStop needs review.command`);
+  return out;
+}
+
 function parseMemory(raw: any, errors: string[]): MemoryConfig {
   const m = section(raw, "memory", ["checkpointTokens", "enabled"], errors);
   const out: MemoryConfig = {};
@@ -78,16 +101,19 @@ function parseMemory(raw: any, errors: string[]): MemoryConfig {
   return out;
 }
 
-const GATE_CHECKS = ["duplicate", "secret", "lint", "security"];
-const GATE_DISABLE = ["duplicates", "secrets", "eslint", "ruff", "shellcheck", "php", "gitleaks", "semgrep"];
+const GATE_CHECKS = ["duplicate", "secret", "lint", "security", "typecheck", "format", "dependency"];
+const GATE_DISABLE = [
+  "duplicates", "secrets", "eslint", "ruff", "shellcheck", "php", "gitleaks", "semgrep", "tsc", "mypy", "phpstan", "prettier", "golangci-lint", "clippy",
+];
 
 function parseGate(raw: any, errors: string[]): GateConfig {
-  const g = section(raw, "gate", ["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "disable", "ignore"], errors);
+  const g = section(raw, "gate", ["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "typecheckOnEdit", "disable", "ignore"], errors);
   const out: GateConfig = {};
   if (!g) return out;
   raw = g;
   take(g, out, "warnOnly", "gate", isBool, "true or false", errors);
   take(g, out, "duplicatesInTests", "gate", isBool, "true or false", errors);
+  take(g, out, "typecheckOnEdit", "gate", isBool, "true or false", errors);
   take(g, out, "duplicates", "gate", (v) => ["warn", "fail", "off"].includes(v), '"warn", "fail" or "off"', errors);
   for (const k of ["minDuplicateLines", "minDuplicateTokens"] as const) take(g, out, k, "gate", (v) => Number.isInteger(v) && v > 0, "a positive whole number", errors);
   if (raw.disable !== undefined) {
@@ -120,7 +146,7 @@ export interface LoadedConfig {
   found: boolean;
 }
 
-const EMPTY: ShipPandaConfig = { checks: {}, ignorePaths: [], ci: [], gate: {}, memory: {} };
+const EMPTY: ShipPandaConfig = { checks: {}, ignorePaths: [], ci: [], gate: {}, memory: {}, review: {} };
 
 const strings = (v: unknown, where: string, errors: string[]): string[] => {
   if (v === undefined) return [];
@@ -143,7 +169,7 @@ export function parseConfig(text: string): LoadedConfig {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { config: EMPTY, errors: ["must be a JSON object"], found: true };
   }
-  const known = new Set(["$schema", "checks", "ignorePaths", "ci", "gate", "memory"]);
+  const known = new Set(["$schema", "checks", "ignorePaths", "ci", "gate", "memory", "review"]);
   for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`unknown key "${k}"`);
   const checks: ShipPandaConfig["checks"] = {};
   if (raw.checks !== undefined) {
@@ -165,6 +191,7 @@ export function parseConfig(text: string): LoadedConfig {
       ci: strings(raw.ci, "ci", errors),
       gate: parseGate(raw.gate, errors),
       memory: parseMemory(raw.memory, errors),
+      review: parseReviewConfig(raw.review, errors),
     },
     errors,
     found: true,

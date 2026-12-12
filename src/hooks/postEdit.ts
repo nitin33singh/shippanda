@@ -67,6 +67,7 @@ export async function runPostEditHook(input: PostEditInput): Promise<PostEditOut
     ignored: project.ignored,
     indexBudgetMs: 1500,
     toolTimeoutMs: 15_000,
+    fast: true,
   });
   const findings = unseen(project.root, input.session_id, result.findings);
   if (findings.length === 0) return null;

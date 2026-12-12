@@ -36,6 +36,13 @@ export function shipDecision(h: Handoff, opts: { strict?: boolean } = {}): ShipR
     for (const c of h.report.claims.filter((x) => x.status === "contradicted")) failures.push(`claim "${c.claim.text.slice(0, 70)}": ${c.detail}`);
     for (const c of h.report.ci.filter((x) => x.status === "contradicted")) failures.push(`CI \`${c.ci.command}\`: ${c.detail}`);
   }
+  if (h.review?.current) {
+    for (const f of h.review.review.findings) {
+      const msg = `review [${f.severity}] ${f.file ? `${f.file}${f.line ? `:${f.line}` : ""} ` : ""}${f.message.slice(0, 120)}`;
+      if (f.severity === "high") failures.push(msg);
+      else if (f.severity === "medium") strictly(msg);
+    }
+  }
   for (const f of h.drift ?? []) strictly(`drift: ${f} changed, but the task capsule doesn't mention it`);
   return { failures, warnings };
 }

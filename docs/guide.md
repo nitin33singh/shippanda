@@ -143,9 +143,13 @@ shippanda check --base HEAD      # only uncommitted changes
 | **Duplicates** | Code that repeats something already in the repo: identical copies, and copies with renamed variables (same structure). Points to the original and, when it can, names the function to reuse. | ⚠ warning (configurable) |
 | **Secrets** | AWS, GitHub, GitLab, Slack, Stripe, Google, npm, OpenAI and Anthropic keys, private keys, and passwords in URLs. The value is never printed. | ✖ must fix |
 | | A hard-coded `password = "…"` or `api_key = "…"` that doesn't look like a placeholder. | ⚠ warning |
-| **Your linters and scanners** | Runs the tools your project already has, only when installed and configured in the repo, on the changed files: ESLint, Ruff, ShellCheck, `php -l`, gitleaks, Semgrep (local rule files only). | errors ✖, warnings ⚠ |
+| **Your linters and scanners** | Runs the tools your project already has, only when installed and configured in the repo, on the changed files: ESLint, Ruff, ShellCheck, `php -l`, gitleaks, Semgrep (local rule files only), golangci-lint, Clippy. | errors ✖, warnings ⚠ |
+| **Type errors** | `tsc` (with a `tsconfig.json` and TypeScript installed in the project), mypy (with a mypy config), PHPStan (with a `phpstan.neon`). | ✖ must fix |
+| **Formatting** | Prettier, when the project has a Prettier config: files that aren't formatted. | ⚠ warning |
 
-Findings outside the changed lines are dropped, so old problems don't bury new ones.
+Lint and security findings outside the changed lines are dropped, so old problems don't bury new ones. Type errors and formatting count anywhere in a changed file: an edit can break a line it didn't touch.
+
+**Slow checks** (type checkers, golangci-lint, Clippy) run in `check` and `ship`, but not after every edit, where they would slow the agent down. Set `gate.typecheckOnEdit` to `true` to run them after each edit too.
 
 **How duplicates are found.** Every code file in the repo is split into tokens (comments dropped), names and literals are replaced by placeholders, and fingerprints of 15-token sequences are stored in a cache in `~/.cache/shippanda` (never in your repo). After the first run, only changed files are re-read. A match is reported when it covers at least 60 tokens and 6 lines of logic, and is skipped when it's boilerplate:
 - code that repeats one small pattern, like getter/setter lists, constants or imports;
@@ -188,8 +192,9 @@ In `.shippanda.json`:
 | `duplicates` | `"warn"` (default), `"fail"` or `"off"`. |
 | `minDuplicateLines`, `minDuplicateTokens` | Smallest duplicate worth reporting. Defaults: 6 lines of logic, 60 tokens. |
 | `duplicatesInTests` | Also check test code for duplicates. Default `false`. |
-| `disable` | Skip checks or tools: `duplicates`, `secrets`, `eslint`, `ruff`, `shellcheck`, `php`, `gitleaks`, `semgrep`. |
-| `ignore` | Accept findings. Each entry needs a `path` and a `reason`, and can narrow to a `check` (`duplicate`, `secret`, `lint`, `security`) and a `rule`. An entry without a reason is rejected. |
+| `disable` | Skip checks or tools: `duplicates`, `secrets`, `eslint`, `ruff`, `shellcheck`, `php`, `gitleaks`, `semgrep`, `tsc`, `mypy`, `phpstan`, `prettier`, `golangci-lint`, `clippy`. |
+| `ignore` | Accept findings. Each entry needs a `path` and a `reason`, and can narrow to a `check` (`duplicate`, `secret`, `lint`, `security`, `typecheck`, `format`, `dependency`) and a `rule`. An entry without a reason is rejected. |
+| `typecheckOnEdit` | Also run the slow checks after each edit. Default `false`. |
 
 ### Memory: `shippanda capsule`
 
@@ -212,9 +217,20 @@ Files that changed after the capsule was saved are marked *changed* when it load
 
 A new session loads them with the task and is told to check them before writing anything new, so it reads a few functions instead of exploring the repo. Matching is by words only, so it finds related names, not every related idea; use `--dry-run` to see the list without writing it, and `--max` to change its length (default 8). Tests and ignored paths are skipped.
 
+**From your spec: acceptance criteria.** If you already write specs with Spec Kit, OpenSpec or Kiro, ShipPanda reads the spec for the current branch and adds its criteria to the capsule's Intent, so `verify` and `ship` check the code against them. `capsule new` does this automatically; `capsule import` does it for an existing capsule.
+
+| Tool | Where ShipPanda looks | What becomes a criterion |
+|---|---|---|
+| Spec Kit | `specs/<feature>/spec.md`, matched by its `**Feature Branch**` line, then by folder name | `FR-…` and `SC-…` items, and each acceptance scenario as `US<story>.<n>` |
+| OpenSpec | `openspec/changes/<change>/specs/**/spec.md` (not the archive) | each scenario as `R<requirement>.S<n>` |
+| Kiro | `.kiro/specs/<feature>/requirements.md` | each EARS line ("… SHALL …") as `R<requirement>.<n>` |
+
+The readers follow the formats in each tool's own templates and docs; a spec written differently may import fewer criteria. Use `--from <file>` to point at a spec directly. Criteria you already have keep your wording: only new ids are added. To link a test to a criterion, mention its id in the test's name, for example `it("FR-001: counts failed logins per IP", …)`.
+
 ```sh
 shippanda capsule              # what a new session will load, and its size
 shippanda capsule new --task "Rate-limit /login"   # start one, with reuse candidates
+shippanda capsule import       # add the branch's spec criteria to the capsule
 shippanda capsule compile      # find reuse candidates again from the capsule's task
 shippanda capsule save         # refresh file outlines and evidence from your sessions
 shippanda capsule path         # where this branch's capsule lives
@@ -244,13 +260,37 @@ shippanda review --run "claude -p"       # pipe it to a reviewer command you cho
 
 ShipPanda calls no model itself. `--run` starts the command you give it, with the brief on its input. Use `--max-diff-lines` to change the diff limit (default 1500 lines).
 
+**Review findings count.** ShipPanda reads the reviewer's answer and keeps the findings for the current diff. A finding is a line like:
+
+```
+- [high] src/login.ts:42: the counter resets on every request, so the limit never triggers
+- [medium] src/login.ts:57: a failed audit write is swallowed
+```
+
+`critical` and `major` count as high, `minor` as low. The brief asks the reviewer for this format. Findings then show up in the receipt, in the capsule's Evidence, and in `ship`: high findings fail, medium ones fail with `--strict`. They only count for the diff they were made on: after another change, the receipt says the review is for an older version.
+
+```sh
+shippanda review --run "claude -p"       # run the reviewer and keep its findings
+shippanda review --import answer.md      # or import an answer you got elsewhere (- for stdin)
+```
+
+**Review when the agent stops.** With this in `.shippanda.json`, the Stop hook runs the reviewer once per diff, and sends high findings back to the agent before it finishes:
+
+```json
+{ "review": { "command": "claude -p", "onStop": true, "minChangedLines": 20 } }
+```
+
+Diffs smaller than `minChangedLines` (default 20) are skipped. If the reviewer fails or times out (after 5 minutes), the agent isn't blocked.
+
 ### Merge gate: `shippanda ship` and the GitHub Action
 
 `shippanda ship` makes one merge decision from everything above, and exits 1 when the branch isn't ready.
 
 | | Fails | Warns (fails with `--strict`) | Warns |
 |---|---|---|---|
-| Quality gate | secrets, lint errors | copied code, other warnings | |
+| Quality gate | secrets, lint and type errors | copied code, other warnings | |
+| Independent review (for this diff) | high findings | medium findings | |
+| Dependencies (with `--audit`) | high or critical advisories with a fix available | | other advisories |
 | Acceptance criteria | a linked test failed | no test linked | linked, but no run proves it |
 | Agent sessions (when found) | contradicted claims and CI checks | | |
 | Task capsule | invalid capsule | drift: changed files it doesn't mention | capsule warnings |
@@ -260,7 +300,10 @@ shippanda ship                  # compare with where the branch started
 shippanda ship --strict         # for teams that want every criterion tested and no drift
 shippanda ship --post           # also put the receipt on the pull request (via gh)
 shippanda ship --summary out.md # also write the receipt to a file
+shippanda ship --audit          # also audit dependencies (needs the network)
 ```
+
+**Dependency audit.** `--audit` runs the auditors your project can use: `npm audit` (with a `package-lock.json`), `pip-audit` (with `requirements.txt` or `pyproject.toml`), `composer audit` (with a `composer.lock`) and `osv-scanner` (for any lockfile), when installed. They look up advisory databases online, so this is the one check that uses the network, and it only runs when you ask for it.
 
 In CI there are no agent sessions, so claims can't be checked there; criteria, the gate and drift still are. Run `ship` locally before pushing to include your sessions.
 
@@ -285,7 +328,7 @@ jobs:
           comment: true
 ```
 
-The receipt also appears on the run's summary page. Inputs: `strict`, `comment`, `base` (default: where the branch left the PR's base branch) and `version` (default: the latest on npm). Linters run only if the workflow installed them, as in your other CI steps; add the action after your install step.
+The receipt also appears on the run's summary page. Inputs: `strict`, `comment`, `audit` (default `false`), `base` (default: where the branch left the PR's base branch) and `version` (default: the latest on npm). Linters run only if the workflow installed them, as in your other CI steps; add the action after your install step.
 
 ### Hooks (Claude Code)
 
@@ -424,6 +467,8 @@ budget: 800
 - Capsules contain only what the agent or you write (intent, next steps, decisions) plus file outlines, check commands and evidence. ShipPanda never copies prompts, conversations or command output into them.
 - `pr` and `review` print locally. Only `pr --post` talks to GitHub, through your own `gh` CLI. `review --run` starts only the command you give it.
 - `check` never prints a secret it finds, only its type and first characters. Its duplicate index lives in `~/.cache/shippanda`, outside your repo. It runs no tool that needs the network: Semgrep only with your own local rule files, with metrics off.
+- `ship --audit` is the one check that uses the network: the auditors send your dependency names and versions to their advisory databases. It runs only when you pass `--audit` (or set `audit: true` in the Action).
+- Review findings are kept in `~/.cache/shippanda`, with the path, line and message the reviewer wrote, never the brief or the diff.
 
 ## Development
 
@@ -431,6 +476,9 @@ budget: 800
 npm install
 npm test
 npm run typecheck
+npm run bench      # verifier accuracy on labelled sessions
 npm run build && node dist/cli.js stats
 ```
+
+**Accuracy benchmark.** `test/accuracy.test.ts` holds made-up agent sessions, each labelled with the verdict a careful reviewer would give before the verifier ran. `npm run bench` prints the confusion table. The suite fails on any miss, and a wrong ✅ is the one mistake it must never make. If you report a wrong verdict, it becomes a new case here.
 

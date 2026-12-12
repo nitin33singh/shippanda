@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nitin33singh/shippanda/main/schema/shippanda-config.json",
+  "gate": {
+    "ignore": [
+      { "path": "src/gate/tools.ts", "check": "duplicate", "reason": "the adapter list is declarative data; entries share a shape by design" }
+    ]
+  }
+}

@@ -12,6 +12,9 @@ inputs:
   comment:
     description: "Post the receipt on the pull request (needs `pull-requests: write`)."
     default: "false"
+  audit:
+    description: "Also audit dependencies (npm audit, pip-audit, composer audit, osv-scanner; needs the network)."
+    default: "false"
   base:
     description: "Git ref to compare with. Default: where the branch left the pull request's base branch."
     default: ""
@@ -31,6 +34,7 @@ runs:
         SP_STRICT: ${{ inputs.strict }}
         SP_COMMENT: ${{ inputs.comment }}
         SP_BASE: ${{ inputs.base }}
+        SP_AUDIT: ${{ inputs.audit }}
         SP_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
@@ -43,5 +47,6 @@ runs:
         args=(ship)
         [ -n "$base" ] && args+=(--base "$base")
         [ "$SP_STRICT" = "true" ] && args+=(--strict)
+        [ "$SP_AUDIT" = "true" ] && args+=(--audit)
         [ "$SP_COMMENT" = "true" ] && [ -n "${GITHUB_BASE_REF:-}" ] && args+=(--post)
         npx --yes "shippanda@$SP_VERSION" "${args[@]}"

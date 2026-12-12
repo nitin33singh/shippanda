@@ -10,6 +10,7 @@ import type { Finding, GateResult } from "../gate/gate.js";
 import { sectionLines } from "../memory/capsuleFile.js";
 import { redact } from "../util/redact.js";
 import type { Status, VerifyReport } from "../verify/engine.js";
+import { reviewLine, type StoredReview } from "./reviewResult.js";
 
 export const RECEIPT_MARKER = "<!-- shippanda-receipt -->";
 
@@ -81,6 +82,7 @@ export interface ReceiptInput {
   sessions?: number;
   gate: GateResult;
   drift: string[] | null;
+  review?: { review: StoredReview; current: boolean } | null;
 }
 
 export function renderReceipt(r: ReceiptInput): string {
@@ -121,6 +123,19 @@ export function renderReceipt(r: ReceiptInput): string {
     if (r.gate.findings.length > MAX_ITEMS) out.push(`- …and ${r.gate.findings.length - MAX_ITEMS} more (run \`shippanda check\`)`);
   }
   out.push("");
+
+  if (r.review) {
+    out.push("### Independent review");
+    const fs = r.review.review.findings;
+    if (!r.review.current) out.push(`_A review is on record (${r.review.review.at.slice(0, 16).replace("T", " ")}), but the code changed since; run \`shippanda review --run\` again._`);
+    else if (fs.length === 0) out.push("✔ The reviewer found nothing to fix in this diff.");
+    else {
+      const icon = { high: "✖", medium: "⚠", low: "·" } as const;
+      out.push(...fs.slice(0, MAX_ITEMS).map((f) => `- ${icon[f.severity]} ${one(reviewLine(f), 200)}`));
+      if (fs.length > MAX_ITEMS) out.push(`- …and ${fs.length - MAX_ITEMS} more`);
+    }
+    out.push("");
+  }
 
   if (r.drift) {
     out.push("### Drift");

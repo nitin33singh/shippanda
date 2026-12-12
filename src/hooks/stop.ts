@@ -2,6 +2,7 @@ import { readClaudeSession } from "../adapters/claude-code.js";
 import type { VerifyReport } from "../verify/engine.js";
 import { projectInfo } from "../verify/project.js";
 import { verifyProject } from "../verify/sessions.js";
+import { reviewOnStop } from "./reviewOnStop.js";
 import { checkpointOnStop, type MemoryOutput } from "./memory.js";
 
 /** Input Claude Code sends to a Stop hook on stdin. */
@@ -60,6 +61,8 @@ export async function runStopHook(input: StopHookInput, opts: StopOptions = {}):
     const report = verifyProject([session], project, { claimText: input.last_assistant_message ?? null });
     const reason = stopReason(report, opts);
     if (reason) return { decision: "block", reason };
+    const review = await reviewOnStop(project);
+    if (review) return { decision: "block", reason: review };
   }
   return checkpointOnStop(input, session, project);
 }

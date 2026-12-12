@@ -86,6 +86,22 @@ export function checkClassesOf(cmd: string, scripts: Scripts = {}, depth = 0): S
   return out;
 }
 
+/**
+ * How many separate check commands a command line runs, looking through
+ * project tasks: `npm run build` (just `tsc -p .`) is one, however many check
+ * kinds it counts as; `npm test && npm run lint` is two.
+ */
+export function checkCommandCount(cmd: string, scripts: Scripts = {}, depth = 0): number {
+  let n = 0;
+  for (const seg of segmentsOf(cmd)) {
+    const task = taskOf(unwrap(seg.text), scripts);
+    if (task?.body !== undefined && depth < 4) {
+      n += Math.max(checkCommandCount(task.body, scripts, depth + 1), classOfTaskName(task.name) ? 1 : 0);
+    } else if (CHECK_CLASSES.has(seg.cls as CommandClass) || (task && classOfTaskName(task.name))) n++;
+  }
+  return n;
+}
+
 /** Whether a test run is partial, also looking through a resolved task. */
 export function isPartialTest(cmd: string, scripts: Scripts = {}, depth = 0): boolean {
   if (isPartialTestRun(cmd)) return true;

@@ -73,7 +73,7 @@ export interface SaveResult {
  * items are kept), Evidence (from verify) and Sessions in the capsule at
  * `path` (relative to root).
  */
-export function saveCapsule(project: ProjectInfo, path: string, sessions: Session[], report: VerifyReport | null): SaveResult {
+export function saveCapsule(project: ProjectInfo, path: string, sessions: Session[], report: VerifyReport | null, gate: string[] = []): SaveResult {
   const abs = join(project.root, path);
   let text = readFileSync(abs, "utf8");
 
@@ -91,8 +91,8 @@ export function saveCapsule(project: ProjectInfo, path: string, sessions: Sessio
   });
   text = replaceSection(text, "Context", [...kept, ...auto, ...cmds], "Decisions");
 
-  const ev = report ? evidenceLines(report) : [];
-  if (report) text = replaceSection(text, "Evidence", ev.length ? ev : ["- (no evidence yet)"], "Sessions");
+  const ev = [...(report ? evidenceLines(report) : []), ...gate];
+  if (report || gate.length) text = replaceSection(text, "Evidence", ev.length ? ev : ["- (no evidence yet)"], "Sessions");
 
   const listed = sectionLines(text, "Sessions");
   const next = listed.length + 1;

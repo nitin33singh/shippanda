@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, relative } from "node:path";
 
 export type Level = "fail" | "warn";
-export type CheckKind = "lint" | "security" | "secret";
+export type CheckKind = "lint" | "security" | "secret" | "typecheck" | "format";
 
 export interface ToolFinding {
   tool: string;
@@ -89,6 +89,10 @@ export interface Adapter {
   detect(root: string): string | null;
   files(files: string[]): string[];
   exec(bin: string, root: string, files: string[], timeoutMs: number): Promise<ToolFinding[]>;
+  /** Checks the whole project (typecheckers): skipped after each edit unless gate.typecheckOnEdit. */
+  slow?: boolean;
+  /** Its own time limit, for whole-project tools. */
+  timeoutMs?: number;
 }
 
 // ---- parsers (exported for tests) -----------------------------------------
@@ -142,6 +146,70 @@ export function parseGitleaks(out: string, root: string): ToolFinding[] {
   );
 }
 
+/** `src/a.ts(12,5): error TS2322: Type 'x' is not assignable…` */
+export function parseTsc(out: string, root: string): ToolFinding[] {
+  const re = /^(.+?)\((\d+),\d+\): error (TS\d+): (.+)$/gm;
+  return [...out.matchAll(re)].map((m) => finding("tsc", "typecheck", "fail", root, { file: m[1], line: m[2], rule: m[3], message: m[4] }));
+}
+
+/** `app/a.py:12:5: error: Incompatible types…  [assignment]` */
+export function parseMypy(out: string, root: string): ToolFinding[] {
+  const re = /^(.+?):(\d+)(?::\d+)?: error: (.+?)(?:\s+\[([\w-]+)\])?$/gm;
+  return [...out.matchAll(re)].map((m) => finding("mypy", "typecheck", "fail", root, { file: m[1], line: m[2], rule: m[4], message: m[3] }));
+}
+
+export function parsePhpstan(out: string, root: string): ToolFinding[] {
+  const files = json(out)?.files;
+  if (!files || typeof files !== "object") return [];
+  return Object.entries(files).flatMap(([file, v]: [string, any]) =>
+    (Array.isArray(v?.messages) ? v.messages : []).map((m: any) =>
+      finding("phpstan", "typecheck", "fail", root, { file, line: m.line, rule: m.identifier ?? null, message: m.message }),
+    ),
+  );
+}
+
+/** `prettier --list-different` prints one unformatted file per line. */
+export function parsePrettier(out: string, root: string): ToolFinding[] {
+  return out
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("["))
+    .map((f) => ({ ...finding("prettier", "format", "warn", root, { file: f, line: 1, rule: "format", message: "not formatted with the project's Prettier settings (run prettier --write)" }) }));
+}
+
+export function parseGolangci(out: string, root: string): ToolFinding[] {
+  const issues = json(out)?.Issues;
+  return (Array.isArray(issues) ? issues : []).map((i: any) =>
+    finding("golangci-lint", i.FromLinter === "typecheck" ? "typecheck" : "lint", i.Severity === "warning" ? "warn" : "fail", root, {
+      file: i.Pos?.Filename,
+      line: i.Pos?.Line,
+      rule: i.FromLinter,
+      message: i.Text,
+    }),
+  );
+}
+
+/** `cargo clippy --message-format=json`: one JSON message per line. */
+export function parseClippy(out: string, root: string): ToolFinding[] {
+  const outFindings: ToolFinding[] = [];
+  for (const line of out.split("\n")) {
+    const d = json(line);
+    const m = d?.reason === "compiler-message" ? d.message : null;
+    if (!m || (m.level !== "error" && m.level !== "warning")) continue;
+    const span = (Array.isArray(m.spans) ? m.spans : []).find((x: any) => x?.is_primary);
+    if (!span) continue;
+    outFindings.push(
+      finding("clippy", m.level === "error" ? "typecheck" : "lint", m.level === "error" ? "fail" : "warn", root, {
+        file: span.file_name,
+        line: span.line_start,
+        rule: m.code?.code ?? null,
+        message: m.message,
+      }),
+    );
+  }
+  return outFindings;
+}
+
 export function parseSemgrep(out: string, root: string): ToolFinding[] {
   const results = json(out)?.results;
   return (Array.isArray(results) ? results : [])
@@ -165,6 +233,40 @@ function hasRuffConfig(root: string): boolean {
   }
 }
 
+const textOf = (root: string, f: string) => {
+  try {
+    return readFileSync(join(root, f), "utf8");
+  } catch {
+    return "";
+  }
+};
+const localBin = (root: string, ...parts: string[]) => (existsSync(join(root, ...parts)) ? join(root, ...parts) : null);
+
+function hasMypyConfig(root: string): boolean {
+  if (anyExists(root, ["mypy.ini", ".mypy.ini"])) return true;
+  return /^\[mypy\]/m.test(textOf(root, "setup.cfg")) || /^\[tool\.mypy\]/m.test(textOf(root, "pyproject.toml"));
+}
+
+const PRETTIER_CONFIGS = [
+  ".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.json5", ".prettierrc.js", ".prettierrc.cjs",
+  ".prettierrc.mjs", ".prettierrc.toml", "prettier.config.js", "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts",
+];
+const hasPrettierConfig = (root: string) => !!anyExists(root, PRETTIER_CONFIGS) || json(textOf(root, "package.json"))?.prettier !== undefined;
+
+/** Runs a whole-project tool and keeps findings in the files being checked. */
+const wholeProject =
+  (args: string[], parse: (out: string, root: string) => ToolFinding[]) =>
+  async (bin: string, root: string, files: string[], t: number): Promise<ToolFinding[]> => {
+    const want = new Set(files);
+    return parse((await run(bin, args, root, t)).stdout, root).filter((x) => want.has(x.file));
+  };
+
+/** Runs a tool on the files being checked and parses its output. */
+const onFiles =
+  (args: string[], parse: (out: string, root: string) => ToolFinding[]) =>
+  async (bin: string, root: string, files: string[], t: number): Promise<ToolFinding[]> =>
+    parse((await run(bin, [...args, ...files], root, t)).stdout, root);
+
 export const ADAPTERS: Adapter[] = [
   {
     name: "eslint",
@@ -174,8 +276,7 @@ export const ADAPTERS: Adapter[] = [
       return existsSync(bin) && anyExists(root, ESLINT_CONFIGS) ? bin : null;
     },
     files: (f) => f.filter(exts(".js .jsx .mjs .cjs .ts .tsx .mts .cts .vue .svelte")),
-    exec: async (bin, root, files, t) =>
-      parseEslint((await run(bin, ["--format", "json", "--no-error-on-unmatched-pattern", ...files], root, t)).stdout, root),
+    exec: onFiles(["--format", "json", "--no-error-on-unmatched-pattern"], parseEslint),
   },
   {
     name: "ruff",
@@ -186,15 +287,14 @@ export const ADAPTERS: Adapter[] = [
       return existsSync(venv) ? venv : onPath("ruff");
     },
     files: (f) => f.filter(exts(".py .pyi")),
-    exec: async (bin, root, files, t) =>
-      parseRuff((await run(bin, ["check", "--output-format", "json", "--quiet", "--no-fix", ...files], root, t)).stdout, root),
+    exec: onFiles(["check", "--output-format", "json", "--quiet", "--no-fix"], parseRuff),
   },
   {
     name: "shellcheck",
     kind: "lint",
     detect: () => onPath("shellcheck"),
     files: (f) => f.filter(exts(".sh .bash")),
-    exec: async (bin, root, files, t) => parseShellcheck((await run(bin, ["-f", "json", ...files], root, t)).stdout, root),
+    exec: onFiles(["-f", "json"], parseShellcheck),
   },
   {
     name: "php -l",
@@ -232,6 +332,58 @@ export const ADAPTERS: Adapter[] = [
         rmSync(dir, { recursive: true, force: true });
       }
     },
+  },
+  {
+    name: "tsc",
+    kind: "typecheck",
+    slow: true,
+    timeoutMs: 180_000,
+    detect: (root) => (existsSync(join(root, "tsconfig.json")) ? localBin(root, "node_modules", ".bin", "tsc") : null),
+    files: (f) => f.filter(exts(".ts .tsx .mts .cts")),
+    exec: wholeProject(["--noEmit", "--pretty", "false", "-p", "tsconfig.json"], parseTsc),
+  },
+  {
+    name: "mypy",
+    kind: "typecheck",
+    slow: true,
+    timeoutMs: 180_000,
+    detect: (root) => (hasMypyConfig(root) ? (localBin(root, ".venv", "bin", "mypy") ?? onPath("mypy")) : null),
+    files: (f) => f.filter(exts(".py .pyi")),
+    exec: onFiles(["--no-error-summary", "--show-column-numbers", "--no-color-output", "--hide-error-context"], parseMypy),
+  },
+  {
+    name: "phpstan",
+    kind: "typecheck",
+    slow: true,
+    timeoutMs: 180_000,
+    detect: (root) => (anyExists(root, ["phpstan.neon", "phpstan.neon.dist", "phpstan.dist.neon"]) ? localBin(root, "vendor", "bin", "phpstan") : null),
+    files: (f) => f.filter(exts(".php")),
+    exec: onFiles(["analyse", "--error-format=json", "--no-progress", "--no-interaction"], parsePhpstan),
+  },
+  {
+    name: "prettier",
+    kind: "format",
+    detect: (root) => (hasPrettierConfig(root) ? localBin(root, "node_modules", ".bin", "prettier") : null),
+    files: (f) => f.filter(exts(".js .jsx .mjs .cjs .ts .tsx .mts .cts .json .css .scss .less .html .vue .svelte .md .yml .yaml .graphql")),
+    exec: onFiles(["--list-different", "--no-error-on-unmatched-pattern"], parsePrettier),
+  },
+  {
+    name: "golangci-lint",
+    kind: "lint",
+    slow: true,
+    timeoutMs: 300_000,
+    detect: (root) => (anyExists(root, [".golangci.yml", ".golangci.yaml", ".golangci.toml", ".golangci.json"]) ? onPath("golangci-lint") : null),
+    files: (f) => f.filter(exts(".go")),
+    exec: wholeProject(["run", "--out-format", "json", "./..."], parseGolangci),
+  },
+  {
+    name: "clippy",
+    kind: "lint",
+    slow: true,
+    timeoutMs: 600_000,
+    detect: (root) => (existsSync(join(root, "Cargo.toml")) ? onPath("cargo") : null),
+    files: (f) => f.filter(exts(".rs")),
+    exec: wholeProject(["clippy", "--quiet", "--message-format=json"], parseClippy),
   },
   {
     name: "semgrep",

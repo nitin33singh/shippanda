@@ -55,11 +55,13 @@ No account, no config, no API key. Nothing leaves your machine.
 | | | |
 |:---:|---|---|
 | 🧪 | **"Tests pass" that isn't true** | Tests that ran *before* the last edit, only one file, a filtered run, a failure hidden behind `\| tail`. |
-| 🎯 | **"Done" that doesn't meet the brief** | Each acceptance criterion is checked against the test that proves it, and whether that test passed after the last change. |
+| 🎯 | **"Done" that doesn't meet the brief** | Each acceptance criterion is checked against the test that proves it, and whether that test passed after the last change. Already writing specs in Spec Kit, OpenSpec or Kiro? Their criteria are imported. |
 | 🏗️ | **Checks CI will run, but the agent didn't** | Compares with your real CI: GitHub Actions, GitLab, CircleCI, Bitbucket, Azure, Jenkins and more. |
 | ♻️ | **Copied code** | New code that repeats something already in your repo, even with every name changed. It tells the agent which function to reuse. |
 | 🔑 | **Leaked secrets** | API keys, tokens, private keys and passwords in URLs, caught the moment they're written. Never printed back. |
-| 🧹 | **Your own lint rules** | Runs the linters and scanners your project already uses, on the changed lines only. |
+| 🧹 | **Lint and type errors** | Runs the linters, type checkers and scanners your project already uses (ESLint, Ruff, tsc, mypy, PHPStan, Semgrep and more) on the changed code. |
+| 👀 | **Bugs a second pair of eyes would catch** | Hands an independent reviewer the task, the diff and the findings (never the agent's own story), and holds the merge on serious findings. |
+| 📦 | **Vulnerable dependencies** | Optional audit with npm audit, pip-audit, composer audit or osv-scanner before merging. |
 | 🧠 | **Sessions that forgot the task** | A small task capsule reloads in every new session, so the agent picks up where it left off. |
 | 🔍 | **Changes nobody asked for** | Files the task doesn't explain are flagged for the reviewer. |
 
@@ -194,9 +196,9 @@ Anything it doesn't recognize shows as ⚠️ unverified, never as a false ✅.
 
 ## 🛡️ Built to be trusted
 
-- **No AI verdicts.** Every result comes from rules and evidence, so the same log always gives the same answer.
-- **Never a ✅ without proof.** When it can't tell, it says so.
-- **Nothing leaves your machine unless you say so.** No account, no uploads, no tracking. Only `pr --post` talks to GitHub, through your own `gh`. Secrets are never printed, and your prompts and conversations never go into a capsule.
+- **No AI verdicts.** Every result comes from rules and evidence, so the same log always gives the same answer. The optional reviewer is one you choose and run; its findings are shown as its own.
+- **Never a ✅ without proof.** When it can't tell, it says so. A benchmark of labelled sessions runs on every change, and a wrong ✅ fails the build.
+- **Nothing leaves your machine unless you say so.** No account, no uploads, no tracking. Only `pr --post` talks to GitHub, through your own `gh`, and only `ship --audit` looks up advisory databases. Secrets are never printed, and your prompts and conversations never go into a capsule.
 - **Never in your way.** Hooks can't loop or crash your agent, and every finding can be accepted with a written reason.
 
 ## 📚 Learn more

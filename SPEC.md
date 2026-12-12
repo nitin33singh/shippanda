@@ -84,7 +84,7 @@ Written by verification tools, not by hand:
 - <subject> <status> <detail>
 ```
 
-- `subject`: a criterion id, `claim`, `drift`, a path, or another tool-defined subject.
+- `subject`: a criterion id, `claim`, `drift`, a path, or another tool-defined subject. ShipPanda also writes `security`, `quality` and `reuse` (results of its checks on the changed code) and `review` (findings of an independent reviewer for the current diff).
 - `status`: `✅` verified · `⚠️` unverified · `❌` contradicted · `🔍` drift / needs attention.
 - Each item should cite its evidence (run, session, file:line).
 - **Rule:** tools must never write ✅ without evidence. Unknown results are ⚠️.

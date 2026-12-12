@@ -150,7 +150,7 @@ export function parseCapsule(text: string): Capsule {
         } else if ((m = CMD.exec(t))) {
           cap.cmds.push({ kind: m[1] ?? "", command: (m[2] ?? "").trim(), line });
         } else if (t.startsWith("-")) {
-          cap.unknownContext.push({ text: t, line });
+          if (!/^-\s+\(.*\)$/.test(t)) cap.unknownContext.push({ text: t, line }); // "- (nothing yet)" placeholders are fine
         }
       } else if (s.name === "Decisions") {
         const m = DECISION.exec(t);

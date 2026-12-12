@@ -48,10 +48,20 @@ export function stem(w: string): string {
 }
 
 /** Search terms (stems), each with the first word of the task it came from. */
+export const MAX_TERMS = 20;
+
+/** Search terms, most frequent first (a long spec names its core ideas most often), at most MAX_TERMS. */
 export function terms(text: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const w of words(text)) if (w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w) && !out.has(stem(w))) out.set(stem(w), w);
-  return out;
+  const label = new Map<string, string>();
+  const count = new Map<string, number>();
+  for (const w of words(text)) {
+    if (w.length < 3 || STOP.has(w) || /^\d+$/.test(w)) continue;
+    const st = stem(w);
+    if (!label.has(st)) label.set(st, w);
+    count.set(st, (count.get(st) ?? 0) + 1);
+  }
+  const order = [...label.keys()].sort((a, b) => count.get(b)! - count.get(a)!);
+  return new Map(order.slice(0, MAX_TERMS).map((st) => [st, label.get(st)!]));
 }
 
 export interface Candidate {
