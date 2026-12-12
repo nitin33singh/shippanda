@@ -1,5 +1,5 @@
-name: ShipPanda ship
-description: "Merge gate for agent-written code: secrets, lint errors, copied code, acceptance criteria and drift, with a receipt for reviewers."
+name: ShipPanda
+description: "Merge gate for AI-written code: proves tests ran, catches leaked keys, copied code and lint errors, checks your spec."
 author: Nitin Singh
 branding:
   icon: check-circle

@@ -322,7 +322,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: nitin33singh/shippanda@main
+      - uses: nitin33singh/shippanda@v0
         with:
           strict: false
           comment: true

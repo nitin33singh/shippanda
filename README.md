@@ -103,7 +103,7 @@ npx shippanda review --run "claude -p"   # a fresh, independent review
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: nitin33singh/shippanda@main
+- uses: nitin33singh/shippanda@v0
   with:
     comment: true   # post the receipt on the PR
 ```
