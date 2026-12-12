@@ -58,7 +58,7 @@ export interface Capsule {
   unknownContext: Array<{ text: string; line: number }>;
 }
 
-export const KNOWN_SECTIONS = ["Intent", "Context", "Decisions", "Evidence", "Sessions"] as const;
+export const KNOWN_SECTIONS = ["Intent", "Next", "Context", "Decisions", "Evidence", "Sessions"] as const;
 
 const STATUS: Record<string, EvidenceStatus> = {
   "✅": "verified",

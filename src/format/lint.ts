@@ -53,7 +53,7 @@ export function lintCapsule(text: string): Diagnostic[] {
   }
   for (const s of cap.sections.filter((x) => x.name === "Evidence")) {
     for (const b of s.body) {
-      if (b.text.startsWith("-") && !cap.evidence.some((e) => e.line === b.line)) {
+      if (b.text.startsWith("-") && !/^-\s+\(no evidence yet\)\s*$/.test(b.text) && !cap.evidence.some((e) => e.line === b.line)) {
         warn(b.line, "evidence item has no status (✅ ⚠️ ❌ 🔍)");
       }
     }

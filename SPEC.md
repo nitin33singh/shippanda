@@ -41,18 +41,23 @@ Free text plus acceptance criteria:
 
 `<ID>` matches `[A-Za-z][\w.-]*` and is unique within the file (e.g. `AC1`, `REQ-3`). Criteria imported from a spec keep their source ids. Criteria should be testable.
 
+### 3.1a `## Next`
+
+The concrete next steps, in order, as a plain list. Written by the agent or a person, and kept current as work moves on. Loaded into new sessions right after `Intent`.
+
 ### 3.2 `## Context`
 
 Items the agent should start from instead of exploring. Each item is one of:
 
 ```
+- ref <path>@<hash8> — <summary>
 - ref <path>#<symbol>@<hash8> — <summary>
 - ref <path>:L<start>-L<end>@<hash8> — <summary>
 - dep <package>@<range> — <note>
 - cmd <kind>: <command>
 ```
 
-- `hash8`: the first 8 lowercase hex characters of the SHA-256 of the referenced source text (the symbol's source, or the line range), after normalizing line endings to `\n` and trimming trailing whitespace on each line.
+- `hash8`: the first 8 lowercase hex characters of the SHA-256 of the referenced source text (the whole file, the symbol's source, or the line range), after normalizing line endings to `\n` and trimming trailing whitespace on each line. A symbol's source runs from its declaration to the line before the next declaration in the file.
 - On load, tools recompute hashes. A mismatch marks the reference **stale**: it must be re-summarized or dropped, never loaded as current.
 - `dep` entries name dependencies **already installed** in the project.
 - `cmd` kinds include `test`, `build`, `typecheck`, `lint`, `ci`. Commands are data for comparison; tools must not execute them from the capsule.
@@ -88,7 +93,7 @@ Free-form list of agent sessions that worked on the task, referenced as `s1`, `s
 
 ## 4. Loading
 
-When loading a capsule into an agent, tools render `Intent`, `Context` (after the staleness check) and open `Evidence` items, and summarize older `Decisions` until the result fits `budget`.
+When loading a capsule into an agent, tools render `Intent`, `Next`, `Decisions`, `Context` (after the staleness check) and open `Evidence` items, and summarize older `Decisions` until the result fits `budget`.
 
 ## 5. Privacy
 

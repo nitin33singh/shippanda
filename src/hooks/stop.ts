@@ -1,7 +1,8 @@
 import { readClaudeSession } from "../adapters/claude-code.js";
-import { ciCommands } from "../verify/ci.js";
-import { verify, type VerifyReport } from "../verify/engine.js";
-import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, projectInfo } from "../verify/project.js";
+import type { VerifyReport } from "../verify/engine.js";
+import { projectInfo } from "../verify/project.js";
+import { verifyProject } from "../verify/sessions.js";
+import { checkpointOnStop, type MemoryOutput } from "./memory.js";
 
 /** Input Claude Code sends to a Stop hook on stdin. */
 export interface StopHookInput {
@@ -44,25 +45,18 @@ export function stopReason(r: VerifyReport, opts: StopOptions = {}): string | nu
 
 /**
  * Stop hook: blocks the agent from finishing when it claims checks pass that
- * didn't (or ran before later edits). Never blocks twice in a row
- * (`stop_hook_active`), so it can't trap the agent in a loop.
+ * didn't (or ran before later edits), then looks after capsule memory. Never
+ * blocks twice in a row (`stop_hook_active`), so it can't trap the agent in a loop.
  */
-export async function runStopHook(input: StopHookInput, opts: StopOptions = {}): Promise<StopDecision | null> {
-  if (input.stop_hook_active || !input.transcript_path) return null;
+export async function runStopHook(input: StopHookInput, opts: StopOptions = {}): Promise<StopDecision | MemoryOutput | null> {
+  if (!input.transcript_path) return null;
   const session = await readClaudeSession(input.transcript_path);
   if (!session) return null;
   const project = projectInfo(input.cwd ?? session.cwd ?? process.cwd());
-  const report = verify({
-    sessions: [session],
-    scripts: project.scripts,
-    ci: ciCommands(project.root, project.scripts, project.config.ci),
-    workingTreeChange: latestWorkingTreeChange(project.root, undefined, project.ignored),
-    claimText: input.last_assistant_message ?? null,
-    root: project.root,
-    ignored: project.ignored,
-    exclude: nestedWorktrees(project.root),
-    otherRepos: otherRepoNames(session.cwds, project.root),
-  });
-  const reason = stopReason(report, opts);
-  return reason ? { decision: "block", reason } : null;
+  if (!input.stop_hook_active) {
+    const report = verifyProject([session], project, { claimText: input.last_assistant_message ?? null });
+    const reason = stopReason(report, opts);
+    if (reason) return { decision: "block", reason };
+  }
+  return checkpointOnStop(input, session, project);
 }

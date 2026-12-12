@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { K, lookupTable, type RepoIndex } from "./repoIndex.js";
+import { declarationAt } from "./symbols.js";
 import { kgramHashes, type Token, tokenize } from "./tokens.js";
 
 export interface Duplicate {
@@ -28,27 +29,12 @@ export interface DuplicateOptions {
   minLines?: number;
 }
 
-const DECLS: RegExp[] = [
-  /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/,
-  /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[A-Za-z_$][\w$]*\s*=>)/,
-  /\bfunction\s+&?([A-Za-z_]\w*)\s*\(/,
-  /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)/,
-  /^\s*def\s+(?:self\.)?([A-Za-z_]\w*[?!]?)/,
-  /^func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/,
-  /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_]\w*)/,
-  /^\s*(?:(?:public|private|protected|internal|override|suspend|inline|open)\s+)*fun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?([A-Za-z_]\w*)\s*\(/,
-  /^\s*(?:(?:public|private|protected|internal|static|final|abstract|async|override|virtual|synchronized|readonly)\s+)+[\w<>[\],.?\s]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)?\s*(?:throws\s+[\w.,\s]+)?\{?\s*$/,
-  /^\s*(?!(?:if|elseif|for|foreach|while|switch|catch|return|else|do|try|with|function|using|lock|synchronized|unless|until|match|when|fixed|checked)\b)([A-Za-z_$][\w$]*)\s*\([^;{}()]*\)\s*(?::\s*[^={;]+)?\{\s*$/,
-];
 
 /** Name of the function or method that contains `line` (1-based), if one can be found above it. */
 export function enclosingSymbol(lines: string[], line: number): string | null {
   for (let i = Math.min(line, lines.length) - 1; i >= 0 && i >= line - 200; i--) {
-    const l = lines[i] ?? "";
-    for (const rx of DECLS) {
-      const m = rx.exec(l);
-      if (m?.[1]) return m[1];
-    }
+    const name = declarationAt(lines[i] ?? "");
+    if (name) return name;
   }
   return null;
 }
@@ -56,10 +42,8 @@ export function enclosingSymbol(lines: string[], line: number): string | null {
 /** A clone's own name: the declaration on its first lines, or the function it sits in. */
 function symbolAt(lines: string[], start: number, end: number): string | null {
   for (let i = start - 1; i < Math.min(end, start + 3); i++) {
-    for (const rx of DECLS) {
-      const m = rx.exec(lines[i] ?? "");
-      if (m?.[1]) return m[1];
-    }
+    const name = declarationAt(lines[i] ?? "");
+    if (name) return name;
   }
   return enclosingSymbol(lines, start);
 }

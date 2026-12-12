@@ -31,7 +31,7 @@ These keep ShipPanda trustworthy. Pull requests that break them can't be merged.
 
 1. **Never a ✅ without evidence.** If something can't be known for sure (an unknown exit code, a partial run, output that doesn't settle it), the answer is ⚠️. A false ✅ is the worst bug ShipPanda can have.
 2. **Verdicts come from rules, not from an AI model.** Verdicts must be reproducible from the session log and the repo.
-3. **Privacy first.** ShipPanda reads logs locally and never uploads anything. Don't add network calls, telemetry or analytics. Never print prompts or command output; redact secrets in anything that's printed.
+3. **Privacy first.** ShipPanda reads logs locally and never uploads anything on its own. Don't add network calls, telemetry or analytics; the only exception is an explicit user command like `pr --post`, which goes through the user's own `gh`. Never print prompts or command output, never copy them into capsules, and redact secrets in anything that's printed.
 4. **No real session data in the repo.** Tests use synthetic logs built with the helpers in [`test/helpers.ts`](test/helpers.ts). Never commit a real transcript, even a "cleaned" one.
 5. **Every change comes with tests.** Bug fixes include a test that fails without the fix. New command patterns include examples of what should match *and* what shouldn't.
 6. **Keep it small.** Few dependencies, no heavy frameworks. Ask in an issue before adding a dependency.

@@ -1,27 +1,35 @@
 #!/usr/bin/env node
 import { readFile, readdir, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultClaudeDir, listClaudeSessionFiles, readClaudeSession } from "./adapters/claude-code.js";
+import { branchSessions, loadSessions, verifyProject } from "./verify/sessions.js";
+
+const onSkip = (f: string, e: Error) => process.stderr.write(`skipped ${f}: ${e.message}\n`);
 import { lintCapsule } from "./format/lint.js";
 import { computeStats } from "./stats/compute.js";
 import { renderStats } from "./stats/render.js";
 import { renderTimeline } from "./stats/timeline.js";
-import type { Session } from "./session/types.js";
 import { runStopHook } from "./hooks/stop.js";
 import { replaceEvidence } from "./format/evidence.js";
-import { ciCommands } from "./verify/ci.js";
-import { verify } from "./verify/engine.js";
-import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, projectInfo } from "./verify/project.js";
+import { projectInfo } from "./verify/project.js";
 import { evidenceLines, renderVerify } from "./verify/render.js";
-import { commandDir, eventInRepo, isInside } from "./verify/repo.js";
 import { writeFile } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
 import { changedFiles, defaultBase } from "./gate/changes.js";
 import { runGate } from "./gate/gate.js";
 import { renderGate } from "./gate/render.js";
 import { runPostEditHook } from "./hooks/postEdit.js";
+import { runPreCompactHook, runSessionStartHook } from "./hooks/memory.js";
+import { branchSlug, defaultCapsulePath, findCapsule, headCommit, newCapsule } from "./memory/capsuleFile.js";
+import { loadCapsule } from "./memory/load.js";
+import { saveCapsule } from "./memory/save.js";
+import { buildHandoff } from "./handoff/build.js";
+import { postReceipt } from "./handoff/github.js";
+import { reviewBrief, reviewDiff } from "./handoff/review.js";
+import { spawn } from "node:child_process";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const HELP = `shippanda ${VERSION}: ship super intelligent quality code with fewer tokens and less money
 
@@ -39,12 +47,21 @@ Usage:
   shippanda check [files...] [--base <ref>] [--warn-only] [--no-tools] [--json]
       Quality, security and reuse gate for changed code: duplicated code, secrets,
       and your own linters and scanners. Default: what this branch changed.
-  shippanda hook post-edit
-      Claude Code PostToolUse hook: runs the gate on every edit, feeds findings back.
-  shippanda hook stop [--strict]
-      Claude Code Stop hook: sends contradicted claims back to the agent.
+  shippanda capsule [show | new --task "…" | save | path]
+      This branch's task memory (.capsule/<branch>.capsule.md): show what a new session
+      loads, create one, or refresh its file outlines and evidence from your sessions.
+  shippanda pr [--base <ref>] [--post]
+      A receipt for reviewers: the task, what was proven, what the gate found, and
+      changes the task doesn't explain. --post adds it to the branch's pull request
+      (through your own gh CLI), updating ShipPanda's earlier comment.
+  shippanda review [--base <ref>] [--run "<command>"] [--max-diff-lines <n>]
+      A compact brief for an independent reviewer: task, decisions, findings and diff,
+      without the coding agent's conversation. --run pipes it to a command you choose.
+  shippanda hook session-start | post-edit | pre-compact | stop [--strict]
+      Claude Code hooks: reload the capsule at session start, check every edit, save the
+      capsule before compaction, and check claims (and save the task) when the agent stops.
   shippanda hook config
-      Print the Claude Code settings snippet that installs both hooks.
+      Print the Claude Code settings snippet that installs all hooks.
   shippanda lint [files...]
       Validate Capsule files (default: .capsule/*.capsule.md).
 
@@ -56,22 +73,6 @@ Options:
 Everything runs locally. Nothing is uploaded.
 `;
 
-async function loadSessions(dir: string, project?: string, since?: string): Promise<Session[]> {
-  const files = await listClaudeSessionFiles(dir);
-  const sessions: Session[] = [];
-  for (const f of files) {
-    try {
-      const s = await readClaudeSession(f);
-      if (!s) continue;
-      if (project && !(s.cwd ?? "").includes(project)) continue;
-      if (since && (s.endedAt ?? "") < since) continue;
-      sessions.push(s);
-    } catch (e) {
-      process.stderr.write(`skipped ${f}: ${(e as Error).message}\n`);
-    }
-  }
-  return sessions;
-}
 
 async function cmdStats(args: string[]) {
   const { values } = parseArgs({
@@ -83,7 +84,7 @@ async function cmdStats(args: string[]) {
       json: { type: "boolean" },
     },
   });
-  const sessions = await loadSessions(values.dir ?? defaultClaudeDir(), values.project, values.since);
+  const sessions = await loadSessions({ dir: values.dir, project: values.project, since: values.since, onSkip });
   const report = computeStats(sessions);
   process.stdout.write(values.json ? JSON.stringify(report, null, 2) + "\n" : renderStats(report));
 }
@@ -118,20 +119,6 @@ async function cmdTimeline(args: string[]) {
   process.stdout.write(renderTimeline(s, { all: values.all ?? false }));
 }
 
-/** Directories a session worked in: its working directories plus `cd` targets of commands. */
-function sessionDirs(sessions: Session[]): string[] {
-  const dirs = new Set<string>();
-  for (const s of sessions) {
-    for (const d of s.cwds) dirs.add(d);
-    for (const e of s.events) {
-      const d = e.kind === "command" ? commandDir(e.cmd, e.cwd) : e.kind === "edit" && e.cmd ? commandDir(e.cmd, e.cwd) : null;
-      if (d) dirs.add(d);
-    }
-  }
-  return [...dirs];
-}
-
-const MAIN_BRANCHES = new Set(["main", "master", "trunk", "develop"]);
 
 async function cmdVerify(args: string[]) {
   const { values } = parseArgs({
@@ -148,27 +135,8 @@ async function cmdVerify(args: string[]) {
   });
   const project = projectInfo(process.cwd());
   for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
-  const exclude = nestedWorktrees(project.root);
   const since = values.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-  let sessions = (await loadSessions(values.dir ?? defaultClaudeDir(), undefined, values.session ? undefined : since)).filter(
-    (s) =>
-      s.cwds.some((d) => isInside(d, project.root) && !exclude.some((x) => isInside(d, x))) ||
-      s.events.some((e) => eventInRepo(e, project.root, exclude)),
-  );
-  if (values.session) sessions = sessions.filter((s) => s.id.startsWith(values.session ?? ""));
-  else {
-    // Branch is only known for sessions that ran inside this repo; cross-repo sessions are kept.
-    sessions = sessions.filter(
-      (s) =>
-        !project.branch ||
-        !s.cwds.some((d) => isInside(d, project.root)) ||
-        s.branches.length === 0 ||
-        s.branches.includes(project.branch),
-    );
-    sessions.sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
-    // On a long-lived branch, many sessions are unrelated tasks: use the latest one.
-    if (project.branch && MAIN_BRANCHES.has(project.branch)) sessions = sessions.slice(-1);
-  }
+  const sessions = branchSessions(await loadSessions({ dir: values.dir, since: values.session ? undefined : since, onSkip }), project, values.session);
   if (sessions.length === 0) {
     process.stderr.write(
       `No agent sessions found for ${project.root}${project.branch ? ` on branch ${project.branch}` : ""}.\n` +
@@ -177,16 +145,8 @@ async function cmdVerify(args: string[]) {
     process.exitCode = 1;
     return;
   }
-  const report = verify({
-    sessions,
-    scripts: project.scripts,
-    ci: values["no-ci"] ? [] : ciCommands(project.root, project.scripts, project.config.ci),
-    workingTreeChange: latestWorkingTreeChange(project.root, undefined, project.ignored),
-    root: project.root,
-    ignored: project.ignored,
-    exclude,
-    otherRepos: otherRepoNames(sessionDirs(sessions), project.root),
-  });
+  const report = verifyProject(sessions, project, { noCi: values["no-ci"] });
+
   if (values.capsule) {
     const text = await readFile(values.capsule, "utf8");
     await writeFile(values.capsule, replaceEvidence(text, evidenceLines(report)));
@@ -207,10 +167,14 @@ async function readStdin(): Promise<string> {
 
 const HOOK_CONFIG = {
   hooks: {
+    SessionStart: [{ hooks: [{ type: "command", command: "shippanda hook session-start" }] }],
     PostToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: "shippanda hook post-edit" }] }],
+    PreCompact: [{ hooks: [{ type: "command", command: "shippanda hook pre-compact" }] }],
     Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop" }] }],
   },
 };
+
+const HOOKS = ["session-start", "post-edit", "pre-compact", "stop"];
 
 async function cmdHook(args: string[]) {
   const [name, ...rest] = args;
@@ -218,28 +182,142 @@ async function cmdHook(args: string[]) {
     process.stdout.write(
       "Add this to .claude/settings.json (project) or ~/.claude/settings.json (all projects).\n" +
         "Requires `npm i -g shippanda`.\n" +
-        "  post-edit: checks every edit for duplicated code, secrets and your linters' errors.\n" +
-        "  stop: stops the agent from finishing with test/build claims the log contradicts\n" +
-        "        (add --strict to also block on CI checks that didn't run).\n\n" +
+        "  session-start: reloads this branch's task capsule, so a fresh session starts small.\n" +
+        "  post-edit:     checks every edit for copied code, secrets and your linters' errors.\n" +
+        "  pre-compact:   saves the capsule's facts before the agent's context is compacted.\n" +
+        "  stop:          stops the agent from finishing with claims the log contradicts\n" +
+        "                 (add --strict to also block on CI checks that didn't run), and asks it\n" +
+        "                 to save the task to the capsule when the context gets large.\n\n" +
         JSON.stringify(HOOK_CONFIG, null, 2) +
         "\n",
     );
     return;
   }
-  if (name !== "stop" && name !== "post-edit") {
-    process.stderr.write(`Unknown hook "${name ?? ""}". Use: shippanda hook post-edit | stop | config\n`);
+  if (!name || !HOOKS.includes(name)) {
+    process.stderr.write(`Unknown hook "${name ?? ""}". Use: shippanda hook ${HOOKS.join(" | ")} | config\n`);
     process.exitCode = 2;
     return;
   }
   const { values } = parseArgs({ args: rest, options: { strict: { type: "boolean" } } });
   try {
     const input = JSON.parse((await readStdin()) || "{}");
-    const out = name === "stop" ? await runStopHook(input, { strict: values.strict ?? false }) : await runPostEditHook(input);
+    const out =
+      name === "stop"
+        ? await runStopHook(input, { strict: values.strict ?? false })
+        : name === "post-edit"
+          ? await runPostEditHook(input)
+          : name === "session-start"
+            ? runSessionStartHook(input)
+            : await runPreCompactHook(input);
     if (out) process.stdout.write(JSON.stringify(out) + "\n");
   } catch (e) {
     // A hook must never break the agent: report and carry on.
     process.stderr.write(`shippanda hook ${name}: ${(e as Error).message}\n`);
   }
+}
+
+async function cmdCapsule(args: string[]) {
+  const [sub = "show", ...rest] = args;
+  const { values } = parseArgs({ args: rest, options: { task: { type: "string" }, dir: { type: "string" }, since: { type: "string" } } });
+  const project = projectInfo(process.cwd());
+  for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
+  const found = findCapsule(project.root, project.branch);
+  if (sub === "path") {
+    process.stdout.write(`${found ?? defaultCapsulePath(project.branch)}\n`);
+    return;
+  }
+  if (sub === "new") {
+    if (found) {
+      process.stderr.write(`This branch already has a capsule: ${found}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    const path = defaultCapsulePath(project.branch);
+    mkdirSync(dirname(join(project.root, path)), { recursive: true });
+    await writeFile(
+      join(project.root, path),
+      newCapsule({ id: branchSlug(project.branch ?? "main"), task: values.task ?? project.branch ?? "task", branch: project.branch, base: headCommit(project.root) }),
+    );
+    process.stdout.write(`Created ${path}. Fill in Intent and Next, or let your agent do it.\n`);
+    return;
+  }
+  if (!found) {
+    process.stderr.write("No capsule for this branch yet. Create one with: shippanda capsule new --task \"…\"\n");
+    process.exitCode = 1;
+    return;
+  }
+  if (sub === "save") {
+    const since = values.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    const sessions = branchSessions(await loadSessions({ dir: values.dir, since, onSkip }), project);
+    const r = saveCapsule(project, found, sessions, sessions.length ? verifyProject(sessions, project) : null);
+    process.stdout.write(`Saved ${r.path}: ${r.refs} file outline(s), ${r.evidence} evidence item(s), from ${sessions.length} session(s).\n`);
+    return;
+  }
+  if (sub !== "show") {
+    process.stderr.write(`Unknown: shippanda capsule ${sub}. Use: show | new | save | path\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const loaded = loadCapsule(project.root, found);
+  if (!loaded) return;
+  process.stdout.write(`${loaded.text}\n\n`);
+  process.stdout.write(
+    `(${found}: about ${loaded.tokens} tokens to load · ${loaded.refs} reference(s), ${loaded.changed} changed, ${loaded.missing} missing)\n`,
+  );
+}
+
+async function handoffInputs(values: { dir?: string; since?: string }) {
+  const project = projectInfo(process.cwd());
+  for (const e of project.configErrors) process.stderr.write(`.shippanda.json: ${e}\n`);
+  const since = values.since ?? new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const sessions = branchSessions(await loadSessions({ dir: values.dir, since, onSkip }), project);
+  return { project, sessions };
+}
+
+async function cmdPr(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: { base: { type: "string" }, post: { type: "boolean" }, dir: { type: "string" }, since: { type: "string" }, "no-tools": { type: "boolean" } },
+  });
+  const { project, sessions } = await handoffInputs(values);
+  const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
+  if (!values.post) {
+    process.stdout.write(h.receipt);
+    return;
+  }
+  try {
+    process.stdout.write(`Posted the receipt: ${postReceipt(project.root, h.receipt)}\n`);
+  } catch (e) {
+    process.stderr.write(`shippanda pr --post: ${(e as Error).message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+async function cmdReview(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      base: { type: "string" },
+      run: { type: "string" },
+      "max-diff-lines": { type: "string" },
+      dir: { type: "string" },
+      since: { type: "string" },
+      "no-tools": { type: "boolean" },
+    },
+  });
+  const { project, sessions } = await handoffInputs(values);
+  const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
+  const max = Number(values["max-diff-lines"] ?? 1500);
+  const { diff, truncated } = reviewDiff(project.root, h.base, Number.isFinite(max) && max > 0 ? max : 1500);
+  const brief = reviewBrief({ capsule: h.capsule, receipt: h.receipt, diff, truncated });
+  if (!values.run) {
+    process.stdout.write(brief);
+    process.stderr.write(`(review brief: about ${Math.ceil(brief.length / 4)} tokens. Pipe it to any reviewer, e.g. --run "claude -p")\n`);
+    return;
+  }
+  const child = spawn(values.run, { shell: true, stdio: ["pipe", "inherit", "inherit"], cwd: project.root });
+  child.stdin.end(brief);
+  await new Promise<void>((done) => child.on("close", (code) => ((process.exitCode = code ?? 1), done())));
 }
 
 async function cmdCheck(args: string[]) {
@@ -312,6 +390,12 @@ async function main(argv: string[]) {
       return cmdHook(rest);
     case "check":
       return cmdCheck(rest);
+    case "capsule":
+      return cmdCapsule(rest);
+    case "pr":
+      return cmdPr(rest);
+    case "review":
+      return cmdReview(rest);
     case "-v":
     case "--version":
       process.stdout.write(VERSION + "\n");

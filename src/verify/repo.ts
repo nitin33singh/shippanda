@@ -5,7 +5,7 @@ import { isCodePath } from "./project.js";
 
 export const isInside = (p: string, root: string) => p === root || p.startsWith(root.endsWith("/") ? root : root + "/");
 
-function expand(p: string, base: string | null): string {
+export function expand(p: string, base: string | null): string {
   let x = p.replace(/^["']|["']$/g, "");
   if (x === "~") x = homedir();
   else if (x.startsWith("~/")) x = join(homedir(), x.slice(2));

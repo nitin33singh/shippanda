@@ -7,7 +7,10 @@ Everything ShipPanda does, in detail. For the short version, see the [README](..
 - [Languages, CI and task runners](#languages-ci-and-task-runners)
 - [`.shippanda.json`](#shippandajson)
 - [`shippanda check`](#shippanda-check): duplicates, secrets and your linters on changed code
-- [Hooks](#hooks-claude-code): `post-edit` and `stop`
+- [Memory: `shippanda capsule`](#memory-shippanda-capsule): start every session small
+- [Handoff: `shippanda pr` and `review`](#handoff-shippanda-pr-and-shippanda-review)
+- [Hooks](#hooks-claude-code): `session-start`, `post-edit`, `pre-compact` and `stop`
+- [Agents](#agents): Claude Code, and Codex (experimental)
 - [`shippanda stats`](#shippanda-stats), [`timeline`](#shippanda-timeline), [`lint`](#shippanda-lint)
 - [The Capsule format](#the-capsule-format)
 - [Privacy](#privacy) · [Development](#development)
@@ -110,6 +113,7 @@ Optional, at the repo root:
 | `ignorePaths` | Edits to these paths don't make checks stale. `dir/` matches everything under it, `*` matches within a path segment, `**` across segments, and a pattern without `/` matches file names. Docs and `.capsule/` are always ignored. |
 | `ci` | Commands your CI runs, if your CI config isn't one of the formats above. |
 | `gate` | Settings for `shippanda check` and the post-edit hook. See [Gate settings](#gate-settings). |
+| `memory` | `checkpointTokens` (default `150000`): when to ask the agent to save the task. `enabled: false` turns the memory hooks off. |
 
 ### `shippanda check`
 
@@ -174,6 +178,49 @@ In `.shippanda.json`:
 | `disable` | Skip checks or tools: `duplicates`, `secrets`, `eslint`, `ruff`, `shellcheck`, `php`, `gitleaks`, `semgrep`. |
 | `ignore` | Accept findings. Each entry needs a `path` and a `reason`, and can narrow to a `check` (`duplicate`, `secret`, `lint`, `security`) and a `rule`. An entry without a reason is rejected. |
 
+### Memory: `shippanda capsule`
+
+Long sessions get expensive: every call re-sends the whole conversation, so a session at 160k tokens pays for 160k tokens of input on *every* step. Starting fresh is cheap, but the agent forgets the task. A **capsule** carries the task across sessions in about a thousand tokens.
+
+How it works with the hooks on:
+1. When a session's context passes `memory.checkpointTokens` (150k by default), the Stop hook asks the agent, once, to write the task into `.capsule/<branch>.capsule.md`: a one-line title, the intent with acceptance criteria, the next steps, and decisions with their reasons. The agent already knows all this, so it takes a few hundred tokens.
+2. ShipPanda adds what it can work out by rule: an outline of every file the task touched (its classes and functions, with a content hash), the commands that ran each check, and the verify results.
+3. You see a note: *"ShipPanda saved this task… Type /clear to continue lean."*
+4. After `/clear` (or a new session, or an automatic compaction), the `session-start` hook loads the capsule. The agent starts from the task, the next steps and a map of the code, not from scratch.
+
+Files that changed after the capsule was saved are marked *changed* when it loads, so the agent never trusts an outdated outline. The capsule is cut to its `budget` (oldest decisions go first).
+
+```sh
+shippanda capsule              # what a new session will load, and its size
+shippanda capsule new --task "Rate-limit /login"   # start one yourself
+shippanda capsule save         # refresh file outlines and evidence from your sessions
+shippanda capsule path         # where this branch's capsule lives
+```
+
+Commit the capsule with your branch: reviewers, other agents and teammates get the same context. `shippanda stats` shows how much a restart would have saved on your own sessions.
+
+ShipPanda never copies your prompts or the conversation into a capsule. Intent, next steps and decisions are written by the agent (or you); ShipPanda only adds outlines, commands and evidence.
+
+### Handoff: `shippanda pr` and `shippanda review`
+
+**`shippanda pr`** prints a receipt for reviewers, about a screen long:
+- the task and its acceptance criteria, from the capsule;
+- what the agent's session proves: each claim and CI check, ✅ ⚠️ ❌;
+- what the quality gate found in the changed lines;
+- **drift**: changed files the task capsule doesn't mention, so unrequested changes stand out;
+- the decisions, with their reasons.
+
+`shippanda pr --post` adds it to the branch's pull request through your own `gh` CLI, and updates the same comment on later runs instead of adding new ones.
+
+**`shippanda review`** builds a brief for an independent reviewer: the receipt, the planned next steps, and the diff (without lockfiles), with instructions to check each acceptance criterion, security, error handling, missed reuse, unneeded code and tests. It leaves out the coding agent's conversation on purpose: the reviewer judges the result fresh, and reads a fraction of the tokens.
+
+```sh
+shippanda review > brief.md              # read it, or paste it anywhere
+shippanda review --run "claude -p"       # pipe it to a reviewer command you choose
+```
+
+ShipPanda calls no model itself. `--run` starts the command you give it, with the brief on its input. Use `--max-diff-lines` to change the diff limit (default 1500 lines).
+
 ### Hooks (Claude Code)
 
 ```sh
@@ -184,13 +231,17 @@ shippanda hook config      # prints the settings snippet below
 ```json
 {
   "hooks": {
+    "SessionStart": [ { "hooks": [ { "type": "command", "command": "shippanda hook session-start" } ] } ],
     "PostToolUse": [ { "matcher": "Edit|Write|MultiEdit", "hooks": [ { "type": "command", "command": "shippanda hook post-edit" } ] } ],
+    "PreCompact": [ { "hooks": [ { "type": "command", "command": "shippanda hook pre-compact" } ] } ],
     "Stop": [ { "hooks": [ { "type": "command", "command": "shippanda hook stop" } ] } ]
   }
 }
 ```
 
-Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (all projects). You can use either hook on its own.
+Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (all projects). Each hook works on its own.
+
+**`session-start`** loads this branch's capsule into a new session (after `/clear`, a restart or a compaction). No capsule, no output.
 
 **`post-edit`** runs `shippanda check` on the file the agent just edited, compared with your last commit:
 - Must-fix findings (secrets, lint errors) go straight back to the agent, which fixes them before carrying on.
@@ -198,9 +249,16 @@ Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (al
 - A clean edit produces no output.
 - On a typical file it takes well under a second. Your own linters add their usual time.
 
-**`stop`** stops the agent from finishing with a claim the log contradicts: it gets the problems back and keeps working. It never blocks twice in a row, so it can't trap the agent in a loop. Use `shippanda hook stop --strict` to also block when a CI check didn't run after the last change.
+**`pre-compact`** refreshes the capsule's file outlines and evidence just before the agent's context is compacted, so the reloaded capsule is current.
 
-Neither hook ever breaks your agent: on an error it reports and steps aside.
+**`stop`** stops the agent from finishing with a claim the log contradicts: it gets the problems back and keeps working. Use `shippanda hook stop --strict` to also block when a CI check didn't run after the last change. When the context is large, it also asks the agent to save the task (see [Memory](#memory-shippanda-capsule)). It never blocks twice in a row, so it can't trap the agent in a loop.
+
+No hook ever breaks your agent: on an error it reports and steps aside.
+
+### Agents
+
+- **Claude Code:** everything, including the hooks.
+- **Codex CLI (experimental):** `verify`, `stats`, `capsule save`, `pr` and `review` also read Codex sessions from `~/.codex/sessions` (or `$CODEX_HOME/sessions`). Codex has no hooks for ShipPanda to plug into, so use the commands, or `shippanda check` in CI. If a Codex session is read wrongly, please [open an issue](https://github.com/nitin33singh/shippanda/issues/new/choose) without pasting private content.
 
 ### `shippanda stats`
 
@@ -270,7 +328,7 @@ shippanda lint examples/login-rate-limit.capsule.md
 
 ## The Capsule format
 
-An optional, small Markdown file per task, at `.capsule/<slug>.capsule.md`: what was asked, the context that matters, decisions, and evidence. `shippanda verify --capsule <file>` writes its Evidence section, and `shippanda lint` validates it. It renders on GitHub and is easy for people, tools and LLMs to read. See [SPEC.md](../SPEC.md) and the [example](../examples/login-rate-limit.capsule.md).
+A small Markdown file per task, at `.capsule/<slug>.capsule.md`: what was asked, the next steps, the context that matters, decisions, and evidence. It's what [memory](#memory-shippanda-capsule) saves and reloads, and what `shippanda pr` hands to reviewers. `shippanda verify --capsule <file>` writes its Evidence section, and `shippanda lint` validates it. It renders on GitHub and is easy for people, tools and LLMs to read. See [SPEC.md](../SPEC.md) and the [example](../examples/login-rate-limit.capsule.md).
 
 ```markdown
 ---
@@ -297,6 +355,8 @@ budget: 800
 - Logs are read locally and never uploaded.
 - `stats` prints aggregates only, never prompt text.
 - `timeline` and `verify` print commands with common secret patterns redacted. `verify` reads command output to tell pass from fail, but never prints it.
+- Capsules contain only what the agent or you write (intent, next steps, decisions) plus file outlines, check commands and evidence. ShipPanda never copies prompts, conversations or command output into them.
+- `pr` and `review` print locally. Only `pr --post` talks to GitHub, through your own `gh` CLI. `review --run` starts only the command you give it.
 - `check` never prints a secret it finds, only its type and first characters. Its duplicate index lives in `~/.cache/shippanda`, outside your repo. It runs no tool that needs the network: Semgrep only with your own local rule files, with metrics off.
 
 ## Development

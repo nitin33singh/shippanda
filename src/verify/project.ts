@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathMatcher, readConfig, type ShipPandaConfig } from "./config.js";
 import { type CheckClass, customKey } from "./scripts.js";
@@ -48,7 +48,8 @@ export function readScripts(root: string, config?: ShipPandaConfig): Scripts {
 
 export function projectInfo(cwd: string): ProjectInfo {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
-  const branch = git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  // symbolic-ref also works on a branch with no commits yet; rev-parse covers the rest.
+  const branch = git(root, ["symbolic-ref", "--short", "-q", "HEAD"]) ?? git(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const { config, errors } = readConfig(root);
   const extra = pathMatcher(config.ignorePaths);
   return {

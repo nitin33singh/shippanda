@@ -45,6 +45,7 @@ The agent wasn't lying. It just never checked. **ShipPanda does**, with plain ru
 ```sh
 npx shippanda verify    # were the agent's "tests pass" claims true?
 npx shippanda check     # any copied code, leaked keys or lint errors in what changed?
+npx shippanda stats     # where do your tokens and money go?
 ```
 
 No account, no config, no API key. Nothing leaves your machine.
@@ -58,8 +59,33 @@ No account, no config, no API key. Nothing leaves your machine.
 | ♻️ | **Copied code** | New code that repeats something already in your repo, even with every name changed. It tells the agent which function to reuse. |
 | 🔑 | **Leaked secrets** | API keys, tokens, private keys and passwords in URLs, caught the moment they're written. Never printed back. |
 | 🧹 | **Your own lint rules** | Runs the linters and scanners your project already uses, on the changed lines only. |
+| 🧠 | **Sessions that forgot the task** | A small task capsule reloads in every new session, so the agent picks up where it left off. |
+| 🔍 | **Changes nobody asked for** | Files the task doesn't explain are flagged for the reviewer. |
 
 Every verdict comes from evidence: ✅ **verified**, ❌ **contradicted**, ⚠️ **unverified**. ShipPanda **never gives a ✅ without proof.**
+
+## 💸 Start every session small
+
+Long agent sessions get expensive: every single call re-sends the whole conversation. At 160k tokens of context, each step pays for 160k tokens of input, even to fix a typo.
+
+ShipPanda keeps the task, not the transcript:
+
+1. When the context gets large, the agent is asked once to save the task to a **capsule**, a small file in your repo with the goal, next steps and decisions. ShipPanda adds a map of the files it touched.
+2. You type `/clear`.
+3. The new session loads the capsule automatically, about a thousand tokens instead of the whole history, and carries on.
+
+Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture. Run `npx shippanda stats` to see how much restarting would have saved on your own sessions.
+
+## 📨 Hand off with proof
+
+```sh
+npx shippanda pr --post          # a receipt on your pull request
+npx shippanda review --run "claude -p"   # a fresh, independent review
+```
+
+**The receipt** gives reviewers the task, what the agent's session actually proves, what the quality gate found, and any changes the task doesn't explain, in one screen.
+
+**The review brief** gives a second reviewer the task, the findings and the diff, but not the coding agent's conversation, so it judges the result fresh and reads a fraction of the tokens.
 
 ## 🔄 How it works
 
@@ -74,8 +100,9 @@ npm i -g shippanda
 shippanda hook config    # paste the output into .claude/settings.json
 ```
 
+- **When a session starts,** the task capsule loads, so the agent knows what it's doing without re-exploring.
 - **After every edit,** real problems go straight back to the agent, while they're still cheap to fix. A duplicate is a friendly heads-up, mentioned once.
-- **When it says "done",** a claim your logs contradict sends it back to work. It never blocks twice in a row, so it can't trap your agent in a loop.
+- **When it says "done",** a claim your logs contradict sends it back to work, and a large session saves the task so you can restart lean. It never blocks twice in a row, so it can't trap your agent in a loop.
 - **In CI,** `npx shippanda check --base origin/main` fails the build on anything that must be fixed.
 
 ## 👀 See it in action
@@ -153,12 +180,12 @@ Anything it doesn't recognize shows as ⚠️ unverified, never as a false ✅.
 
 - **No AI verdicts.** Every result comes from rules and evidence, so the same log always gives the same answer.
 - **Never a ✅ without proof.** When it can't tell, it says so.
-- **Nothing leaves your machine.** No account, no uploads, no network calls. Secrets are never printed, and neither are your prompts or your commands' output.
+- **Nothing leaves your machine unless you say so.** No account, no uploads, no tracking. Only `pr --post` talks to GitHub, through your own `gh`. Secrets are never printed, and your prompts and conversations never go into a capsule.
 - **Never in your way.** Hooks can't loop or crash your agent, and every finding can be accepted with a written reason.
 
 ## 📚 Learn more
 
-The **[guide](https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md)** covers every command and option, exactly how verdicts are decided, how duplicates are found, all settings, and the optional [Capsule](https://github.com/nitin33singh/shippanda/blob/main/SPEC.md) task file. Works with Claude Code today. Requires Node.js 20+.
+The **[guide](https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md)** covers every command and option, exactly how verdicts are decided, how duplicates are found, how memory works, all settings, and the [Capsule](https://github.com/nitin33singh/shippanda/blob/main/SPEC.md) task file. Works with Claude Code, and with Codex CLI sessions (experimental). Requires Node.js 20+.
 
 ## 🤝 Contributing
 

@@ -35,42 +35,61 @@ export interface GateConfig {
   ignore?: GateIgnore[];
 }
 
+export interface MemoryConfig {
+  /** Ask the agent to save a capsule once a session's context reaches this many tokens (default 150000). */
+  checkpointTokens?: number;
+  /** Turn capsule memory hooks off (default on). */
+  enabled?: boolean;
+}
+
 export interface ShipPandaConfig {
   checks: Partial<Record<CheckClass, string[]>>;
   ignorePaths: string[];
   ci: string[];
   gate: GateConfig;
+  memory: MemoryConfig;
+}
+
+/** A settings object: checks it is one and reports unknown keys. Returns null when absent or invalid. */
+function section(raw: any, name: string, keys: string[], errors: string[]): Record<string, any> | null {
+  if (raw === undefined) return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    errors.push(`"${name}" must be an object`);
+    return null;
+  }
+  for (const k of Object.keys(raw)) if (!keys.includes(k)) errors.push(`unknown key "${name}.${k}"`);
+  return raw;
+}
+
+/** Copies `key` into `out` when `ok` accepts it; otherwise reports `must`. */
+function take<T extends object>(raw: Record<string, any>, out: T, key: keyof T & string, where: string, ok: (v: any) => boolean, must: string, errors: string[]) {
+  if (raw[key] === undefined) return;
+  if (ok(raw[key])) (out as any)[key] = raw[key];
+  else errors.push(`${where}.${key} must be ${must}`);
+}
+const isBool = (v: any) => typeof v === "boolean";
+
+function parseMemory(raw: any, errors: string[]): MemoryConfig {
+  const m = section(raw, "memory", ["checkpointTokens", "enabled"], errors);
+  const out: MemoryConfig = {};
+  if (!m) return out;
+  take(m, out, "checkpointTokens", "memory", (v) => Number.isInteger(v) && v >= 10_000, "a whole number of at least 10000", errors);
+  take(m, out, "enabled", "memory", isBool, "true or false", errors);
+  return out;
 }
 
 const GATE_CHECKS = ["duplicate", "secret", "lint", "security"];
 const GATE_DISABLE = ["duplicates", "secrets", "eslint", "ruff", "shellcheck", "php", "gitleaks", "semgrep"];
 
 function parseGate(raw: any, errors: string[]): GateConfig {
-  if (raw === undefined) return {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    errors.push(`"gate" must be an object`);
-    return {};
-  }
+  const g = section(raw, "gate", ["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "disable", "ignore"], errors);
   const out: GateConfig = {};
-  const known = new Set(["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "disable", "ignore"]);
-  for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`unknown key "gate.${k}"`);
-  if (raw.warnOnly !== undefined) {
-    if (typeof raw.warnOnly === "boolean") out.warnOnly = raw.warnOnly;
-    else errors.push(`gate.warnOnly must be true or false`);
-  }
-  if (raw.duplicatesInTests !== undefined) {
-    if (typeof raw.duplicatesInTests === "boolean") out.duplicatesInTests = raw.duplicatesInTests;
-    else errors.push(`gate.duplicatesInTests must be true or false`);
-  }
-  if (raw.duplicates !== undefined) {
-    if (["warn", "fail", "off"].includes(raw.duplicates)) out.duplicates = raw.duplicates;
-    else errors.push(`gate.duplicates must be "warn", "fail" or "off"`);
-  }
-  for (const k of ["minDuplicateLines", "minDuplicateTokens"] as const) {
-    if (raw[k] === undefined) continue;
-    if (Number.isInteger(raw[k]) && raw[k] > 0) out[k] = raw[k];
-    else errors.push(`gate.${k} must be a positive whole number`);
-  }
+  if (!g) return out;
+  raw = g;
+  take(g, out, "warnOnly", "gate", isBool, "true or false", errors);
+  take(g, out, "duplicatesInTests", "gate", isBool, "true or false", errors);
+  take(g, out, "duplicates", "gate", (v) => ["warn", "fail", "off"].includes(v), '"warn", "fail" or "off"', errors);
+  for (const k of ["minDuplicateLines", "minDuplicateTokens"] as const) take(g, out, k, "gate", (v) => Number.isInteger(v) && v > 0, "a positive whole number", errors);
   if (raw.disable !== undefined) {
     const list = strings(raw.disable, "gate.disable", errors);
     for (const d of list) if (!GATE_DISABLE.includes(d)) errors.push(`gate.disable: unknown "${d}" (use ${GATE_DISABLE.join(", ")})`);
@@ -101,7 +120,7 @@ export interface LoadedConfig {
   found: boolean;
 }
 
-const EMPTY: ShipPandaConfig = { checks: {}, ignorePaths: [], ci: [], gate: {} };
+const EMPTY: ShipPandaConfig = { checks: {}, ignorePaths: [], ci: [], gate: {}, memory: {} };
 
 const strings = (v: unknown, where: string, errors: string[]): string[] => {
   if (v === undefined) return [];
@@ -124,7 +143,7 @@ export function parseConfig(text: string): LoadedConfig {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { config: EMPTY, errors: ["must be a JSON object"], found: true };
   }
-  const known = new Set(["$schema", "checks", "ignorePaths", "ci", "gate"]);
+  const known = new Set(["$schema", "checks", "ignorePaths", "ci", "gate", "memory"]);
   for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`unknown key "${k}"`);
   const checks: ShipPandaConfig["checks"] = {};
   if (raw.checks !== undefined) {
@@ -145,6 +164,7 @@ export function parseConfig(text: string): LoadedConfig {
       ignorePaths: strings(raw.ignorePaths, "ignorePaths", errors),
       ci: strings(raw.ci, "ci", errors),
       gate: parseGate(raw.gate, errors),
+      memory: parseMemory(raw.memory, errors),
     },
     errors,
     found: true,

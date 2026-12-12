@@ -120,6 +120,22 @@
           }
         }
       }
+    },
+    "memory": {
+      "description": "Capsule memory: when to ask the agent to save the task so a fresh session can start small.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checkpointTokens": {
+          "type": "integer",
+          "minimum": 10000,
+          "description": "Ask the agent to save the task once a session's context reaches this many tokens. Default: 150000."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn the memory hooks off. Default: true."
+        }
+      }
     }
   },
   "definitions": {

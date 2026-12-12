@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { ApiCall, Event, Session, Turn, Usage } from "../session/types.js";
-import { CHECK_CLASSES, analyzeCommand, writeTargets } from "../verify/commands.js";
+import { shellEvents, tokensOf } from "./shared.js";
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS"]);
@@ -49,8 +49,6 @@ export async function readClaudeSession(path: string): Promise<Session | null> {
 
 type Json = Record<string, any>;
 
-const tokensOf = (chars: number) => Math.round(chars / 4);
-const OUTPUT_TAIL_CHARS = 4000;
 
 function contentChars(c: unknown): number {
   if (typeof c === "string") return c.length;
@@ -187,20 +185,7 @@ export function parseClaudeSession(lines: Iterable<string>, path = "<memory>"): 
         } else if (READ_TOOLS.has(use.name)) {
           events.push({ kind: "read", t, cwd: here, call, files: filesOf(use.input), outputTokens });
         } else if (use.name === "Bash") {
-          const cmd = String(use.input.command ?? "");
-          const outputTail = contentText(c.content).slice(-OUTPUT_TAIL_CHARS);
-          const command: Event = { kind: "command", t, cwd: here, call, cmd, exit: inferExit(c, d), outputTokens, outputTail };
-          // Agents often edit through the shell (sed -i, heredoc scripts, > file).
-          // Record that as an edit, ordered relative to any check in the same command.
-          const classes = analyzeCommand(cmd);
-          const lastWrite = classes.lastIndexOf("write");
-          if (lastWrite < 0) events.push(command);
-          else {
-            const shellEdit: Event = { kind: "edit", t, cwd: here, call, files: writeTargets(cmd) ?? [], via: "shell", cmd };
-            const firstCheck = classes.findIndex((k) => CHECK_CLASSES.has(k));
-            if (firstCheck >= 0 && lastWrite > firstCheck) events.push(command, shellEdit);
-            else events.push(shellEdit, command);
-          }
+          events.push(...shellEvents({ t, cwd: here, call, cmd: String(use.input.command ?? ""), exit: inferExit(c, d), output: contentText(c.content) }));
         } else {
           events.push({ kind: "tool", t, cwd: here, call, name: use.name, outputTokens });
         }
