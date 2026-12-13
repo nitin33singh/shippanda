@@ -95,6 +95,13 @@ export function planRerun(report: VerifyReport, project: ProjectInfo, ci: CiComm
   return steps;
 }
 
+/**
+ * Makes a failing step inside a pipeline fail the command, where the shell
+ * supports it. Tested in a subshell first: in shells without it (dash), a
+ * failed `set` would end the whole command before it ran.
+ */
+const PIPEFAIL = "if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi; ";
+
 function runShell(cmd: string, cwd: string, timeoutMs: number): Promise<{ exit: number | null; timedOut: boolean; tail: string }> {
   return new Promise((resolve) => {
     let tail = "";
@@ -102,7 +109,7 @@ function runShell(cmd: string, cwd: string, timeoutMs: number): Promise<{ exit: 
     const keep = (d: Buffer) => {
       tail = (tail + d.toString()).slice(-TAIL);
     };
-    const child = spawn("sh", ["-c", `set -o pipefail 2>/dev/null; ${cmd}`], {
+    const child = spawn("sh", ["-c", `${PIPEFAIL}${cmd}`], {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: process.env.CI ?? "1", NO_COLOR: "1", FORCE_COLOR: "0" },

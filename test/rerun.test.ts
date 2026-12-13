@@ -63,3 +63,14 @@ describe("verify --rerun", () => {
     expect(planRerun(report, project, ciCommands(root, project.scripts))[0]).toMatchObject({ cmd: "npm test -- --reporter=spec", source: "ci" });
   });
 });
+
+describe("re-run shell", () => {
+  it("runs the command in shells without pipefail, and fails a broken pipeline where it can", async () => {
+    const root = mkdtempSync(join(tmpdir(), "shippanda-sh-"));
+    const [ok] = await runRerun([{ cmd: "true", checks: ["test"], source: "script" }], root, { timeoutMs: 10_000 });
+    expect(ok!.exit).toBe(0);
+    const [piped] = await runRerun([{ cmd: "false | cat", checks: ["test"], source: "script" }], root, { timeoutMs: 10_000 });
+    // bash, zsh and newer dash support pipefail (exit 1); older dash can't, and runs the pipeline anyway (exit 0).
+    expect([0, 1]).toContain(piped!.exit);
+  });
+});

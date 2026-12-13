@@ -71,13 +71,14 @@ export function testCommand(root: string, file: string, name: string | null): st
 }
 
 /** Output that means the runner didn't get to run the test: no verdict either way. */
-const SETUP = /command not found|No test files found|no tests? (?:found|ran|to run)|collected 0 items|Cannot find (?:package|module) '(?:vitest|jest|mocha)|ERR_MODULE_NOT_FOUND.*node_modules|pytest: not found|No module named pytest|no Go files|could not find `Cargo.toml`/i;
+const SETUP = /command not found|: not found$|Could not find '[^']+'|No test files found|no tests? (?:found|ran|to run)|collected 0 items|Cannot find (?:package|module) '(?:vitest|jest|mocha)|ERR_MODULE_NOT_FOUND.*node_modules|pytest: not found|No module named pytest|no Go files|could not find `Cargo.toml`/im;
 const ASSERTION = /AssertionError|assert(?:ion)? failed|expected .* (?:to|but)|Expected:|toBe|toEqual|assert_equal|Failed asserting|FAIL(?:ED)?\b/;
 
 function classify(exit: number | null, timedOut: boolean, out: string): RunOutcome {
   if (timedOut) return { exit, timedOut, how: "timed out" };
   if (exit === null) return { exit, timedOut, how: "didn't finish" };
-  if (SETUP.test(out)) return { exit, timedOut, how: "couldn't run the test" };
+  // 126/127: the shell couldn't run the command at all, whatever its message says.
+  if (exit === 126 || exit === 127 || SETUP.test(out)) return { exit, timedOut, how: "couldn't run the test" };
   if (exit === 0) return { exit, timedOut, how: "passed" };
   return { exit, timedOut, how: ASSERTION.test(out) ? "assertion failed" : "errored" };
 }
