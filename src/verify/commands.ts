@@ -80,8 +80,7 @@ const WRITE_RULE = anchored(
     String.raw`${PM} (?:run )?(?:format|fmt|lint:fix)|rubocop -a`,
 );
 const READ_RULE = anchored(
-  String.raw`cat|grep|egrep|rg|find|ls|head|tail|sed -n|awk|wc|tree|less|stat|file|jq|` +
-    String.raw`git (?:log|show|diff|status|grep|ls-files|blame|branch)`,
+  String.raw`cat|grep|egrep|rg|find|ls|head|tail|sed -n|awk|wc|tree|less|stat|file|jq|` + String.raw`git (?:log|show|diff|status|grep|ls-files|blame|branch)`,
 );
 const SCRIPT_WRITES = /\.write\(|open\([^)]*['"][wa]b?['"]|write_text\(|writeFileSync|fs\.writeFile|File\.write/;
 const WRAPPERS =
@@ -139,7 +138,10 @@ function writesViaRedirect(seg: string): boolean {
 
 /** A write whose every path-like argument is a temp location doesn't touch the project. */
 function onlyTempTargets(seg: string): boolean {
-  const paths = seg.split(/\s+/).slice(1).filter((a) => /[/.]/.test(a) && !a.startsWith("-") && !/^\d*>/.test(a));
+  const paths = seg
+    .split(/\s+/)
+    .slice(1)
+    .filter((a) => /[/.]/.test(a) && !a.startsWith("-") && !/^\d*>/.test(a));
   return paths.length > 0 && paths.every((a) => new RegExp(`^${TEMP}`).test(a));
 }
 
@@ -190,8 +192,7 @@ export function segmentsOf(cmd: string): Segment[] {
 
 const STASH_PUSH = /^git stash(?:\s+(?:push|save|-q|--quiet|-u|--include-untracked|-k|--keep-index))*$/;
 const PATHLIKE = /^(?:~|\.{1,2})?\/?[\w.@~+-]+(?:\/[\w.@~+-]+)*$/;
-const looksLikePath = (a: string) =>
-  PATHLIKE.test(a) && (a.includes("/") || (/\.\w{1,8}$/.test(a) && !a.includes("@")));
+const looksLikePath = (a: string) => PATHLIKE.test(a) && (a.includes("/") || (/\.\w{1,8}$/.test(a) && !a.includes("@")));
 
 /** Files a write segment targets, when they can be read from the command. */
 function segmentTargets(seg: string, bodies: string): string[] {
@@ -250,7 +251,7 @@ export function isPartialTestRun(cmd: string): boolean {
   const { shell } = strip(cmd);
   const test = segments(shell).find((s) => classifySegment(s, "", "") === "test") ?? "";
   if (!test) return false;
-  const t = unwrap(test).replace(/^python3?(?:\.\d+)? -m /, "") + " ";
+  const t = `${unwrap(test).replace(/^python3?(?:\.\d+)? -m /, "")} `;
   // `go test ./internal/x` is one package; `go test ./...` is all of them.
   if (/^go test\b/.test(t) && !/\.\.\.|\s-run\s/.test(t)) return /\s\.?\.?\/\S/.test(t);
   // `cargo test some_name` filters by name.

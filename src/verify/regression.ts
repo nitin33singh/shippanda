@@ -65,13 +65,15 @@ export function testCommand(root: string, file: string, name: string | null): st
   }
   if (ext === ".go") return `go test ./${dirname(file)}${n ? ` -run ${n}` : ""}`;
   if (ext === ".php") return `vendor/bin/phpunit ${q(file)}${n ? ` --filter ${n}` : ""}`;
-  if (ext === ".rb") return existsSync(join(root, ".rspec")) || /_spec\.rb$/.test(file) ? `bundle exec rspec ${q(file)}` : `ruby -Itest ${q(file)}${n ? ` -n /${name}/` : ""}`;
+  if (ext === ".rb")
+    return existsSync(join(root, ".rspec")) || /_spec\.rb$/.test(file) ? `bundle exec rspec ${q(file)}` : `ruby -Itest ${q(file)}${n ? ` -n /${name}/` : ""}`;
   if (ext === ".rs" && name) return `cargo test ${n}`;
   return null;
 }
 
 /** Output that means the runner didn't get to run the test: no verdict either way. */
-const SETUP = /command not found|: not found$|Could not find '[^']+'|No test files found|no tests? (?:found|ran|to run)|collected 0 items|Cannot find (?:package|module) '(?:vitest|jest|mocha)|ERR_MODULE_NOT_FOUND.*node_modules|pytest: not found|No module named pytest|no Go files|could not find `Cargo.toml`/im;
+const SETUP =
+  /command not found|: not found$|Could not find '[^']+'|No test files found|no tests? (?:found|ran|to run)|collected 0 items|Cannot find (?:package|module) '(?:vitest|jest|mocha)|ERR_MODULE_NOT_FOUND.*node_modules|pytest: not found|No module named pytest|no Go files|could not find `Cargo.toml`/im;
 const ASSERTION = /AssertionError|assert(?:ion)? failed|expected .* (?:to|but)|Expected:|toBe|toEqual|assert_equal|Failed asserting|FAIL(?:ED)?\b/;
 
 function classify(exit: number | null, timedOut: boolean, out: string): RunOutcome {
@@ -87,7 +89,12 @@ function run(cmd: string, cwd: string, timeoutMs: number): Promise<RunOutcome> {
   return new Promise((resolve) => {
     let out = "";
     let timedOut = false;
-    const child = spawn("sh", ["-c", cmd], { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1", NO_COLOR: "1", FORCE_COLOR: "0" }, detached: true });
+    const child = spawn("sh", ["-c", cmd], {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, CI: "1", NO_COLOR: "1", FORCE_COLOR: "0" },
+      detached: true,
+    });
     const keep = (d: Buffer) => (out = (out + d.toString()).slice(-TAIL));
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
@@ -112,9 +119,7 @@ export async function proveRegression(
   opts: { test: string; name?: string | null; base: string; command?: string | null; timeoutMs?: number },
 ): Promise<RegressionProof> {
   const name = opts.name ?? null;
-  const command = opts.command
-    ? opts.command.replace(/\{file\}/g, q(opts.test)).replace(/\{name\}/g, name ? q(name) : "")
-    : testCommand(root, opts.test, name);
+  const command = opts.command ? opts.command.replace(/\{file\}/g, q(opts.test)).replace(/\{name\}/g, name ? q(name) : "") : testCommand(root, opts.test, name);
   const base = git(root, ["rev-parse", "--short", opts.base]).trim();
   const result = (status: ProofStatus, detail: string, before: RunOutcome | null = null, after: RunOutcome | null = null): RegressionProof => ({
     test: opts.test,

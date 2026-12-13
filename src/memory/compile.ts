@@ -5,7 +5,6 @@
  * function/class names, paths and bodies: no AI, no network, and it never
  * suggests a library the project doesn't already declare.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isIndexable, isTestPath, looksMinified } from "../gate/repoIndex.js";
@@ -13,6 +12,7 @@ import { declarations } from "../gate/symbols.js";
 import { parseCapsule } from "../format/capsule.js";
 import { replaceSection, sectionLines } from "./capsuleFile.js";
 import { hash8 } from "./refs.js";
+import { repoFiles } from "../project/project.js";
 
 const STOP = new Set(
   `the and for with that this from into when then than are was were has have had not but all any can will should must
@@ -94,13 +94,7 @@ const MAX_BYTES = 256 * 1024;
 const PER_FILE = 2;
 
 function sourceFiles(root: string, ignored: (p: string) => boolean, includeTests: boolean): string[] {
-  try {
-    return execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] })
-      .split("\n")
-      .filter((f) => f && isIndexable(f) && !f.startsWith(".capsule/") && !ignored(f) && (includeTests || !isTestPath(f)));
-  } catch {
-    return [];
-  }
+  return repoFiles(root).filter((f) => isIndexable(f) && !f.startsWith(".capsule/") && !ignored(f) && (includeTests || !isTestPath(f)));
 }
 
 const hits = (have: Iterable<string>, want: Set<string>) => [...new Set([...have].filter((w) => want.has(w)))];
@@ -151,7 +145,16 @@ export function compileContext(
         const score =
           nameHits.length * 4 + pathHits.length * 1.5 + Math.min(bodyHits.length, 6) * 0.5 + (matched.length >= 2 ? 1 : 0) - (d.kind === "class" ? 1.5 : 0);
         if (score < 3) return;
-        local.push({ path: f, symbol: d.name, kind: d.kind, line: d.line, end, hash: hash8(lines.slice(d.line - 1, end).join("\n")), score, matched: label(matched) });
+        local.push({
+          path: f,
+          symbol: d.name,
+          kind: d.kind,
+          line: d.line,
+          end,
+          hash: hash8(lines.slice(d.line - 1, end).join("\n")),
+          score,
+          matched: label(matched),
+        });
       });
       local.sort((a, b) => b.score - a.score);
       found.push(...local.slice(0, PER_FILE));
@@ -195,7 +198,8 @@ export function declaredDeps(root: string): Map<string, string> {
     for (const m of block.matchAll(/["']([A-Za-z0-9][\w.-]*)\s*([^"']*)["']/g)) out.set(m[1]!, m[2]!.trim() || "*");
   }
   if (existsSync(join(root, "go.mod"))) {
-    for (const m of readFileSync(join(root, "go.mod"), "utf8").matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/[\w./-]+)\s+(v[\w.+-]+)/gm)) out.set(m[1]!, m[2]!);
+    for (const m of readFileSync(join(root, "go.mod"), "utf8").matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/[\w./-]+)\s+(v[\w.+-]+)/gm))
+      out.set(m[1]!, m[2]!);
   }
   return out;
 }
@@ -217,7 +221,8 @@ export function contextLines(c: Compiled): string[] {
   const q = (m: string[]) => m.map((x) => `"${x}"`).join(", ");
   return [
     ...c.symbols.map(
-      (s) => `- ref ${s.path}#${s.symbol}@${s.hash} — ${s.kind === "class" ? "type" : "function"}, L${s.line}-L${s.end}; ${CANDIDATE_MARK}, matches ${q(s.matched)}`,
+      (s) =>
+        `- ref ${s.path}#${s.symbol}@${s.hash} — ${s.kind === "class" ? "type" : "function"}, L${s.line}-L${s.end}; ${CANDIDATE_MARK}, matches ${q(s.matched)}`,
     ),
     ...c.deps.map((d) => `- dep ${d.name}@${d.version.replace(/\s+/g, "") || "*"} — installed; ${CANDIDATE_MARK}, matches ${q(d.matched)}`),
   ];

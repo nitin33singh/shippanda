@@ -70,9 +70,7 @@ const STATUS: Record<string, EvidenceStatus> = {
 
 const DASH = String.raw`\s+(?:—|--|-)\s+`;
 const CRITERION = /^-\s+\[([A-Za-z][\w.-]*)\]\s+(.+)$/;
-const REF = new RegExp(
-  String.raw`^-\s+ref\s+([^\s#:@]+)(?:#([^\s@]+)|:L(\d+)-L(\d+))?@([0-9a-f]{8})(?:${DASH}(.*))?$`,
-);
+const REF = new RegExp(String.raw`^-\s+ref\s+([^\s#:@]+)(?:#([^\s@]+)|:L(\d+)-L(\d+))?@([0-9a-f]{8})(?:${DASH}(.*))?$`);
 const DEP = new RegExp(String.raw`^-\s+dep\s+(@?[^\s@]+)@(\S+)(?:${DASH}(.*))?$`);
 const CMD = /^-\s+cmd\s+([a-z][\w-]*):\s+(.+)$/;
 const DECISION = /^-\s+(D\d+)\s+(.+)$/;

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseClaudeSession } from "../src/adapters/claude-code.js";
 import { ciCommands } from "../src/verify/ci.js";
 import { verify } from "../src/verify/engine.js";
-import { projectInfo } from "../src/verify/project.js";
+import { projectInfo } from "../src/project/project.js";
 import { planRerun, rerunSession, runRerun, tagRerun } from "../src/verify/rerun.js";
 import { session } from "./helpers.js";
 
@@ -57,7 +57,10 @@ describe("verify --rerun", () => {
   it("uses the CI command when CI defines one", () => {
     const root = demo("a.equal(1, 1)");
     mkdirSync(join(root, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(root, ".github", "workflows", "ci.yml"), "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test -- --reporter=spec\n");
+    writeFileSync(
+      join(root, ".github", "workflows", "ci.yml"),
+      "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test -- --reporter=spec\n",
+    );
     const project = projectInfo(root);
     const report = verify({ sessions: [], scripts: project.scripts, root, ci: ciCommands(root, project.scripts) });
     expect(planRerun(report, project, ciCommands(root, project.scripts))[0]).toMatchObject({ cmd: "npm test -- --reporter=spec", source: "ci" });

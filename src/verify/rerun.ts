@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { Session } from "../session/types.js";
 import type { CiCommand } from "./ci.js";
 import { type CheckState, type VerifyReport, fmtTime } from "./engine.js";
-import type { ProjectInfo } from "./project.js";
+import type { ProjectInfo } from "../project/project.js";
 import { CHECK_ORDER, type CheckClass, checkClassesOf, classOfTaskName, customKey } from "./scripts.js";
 
 export interface RerunStep {
@@ -137,11 +137,7 @@ function runShell(cmd: string, cwd: string, timeoutMs: number): Promise<{ exit: 
 }
 
 /** Runs the steps one at a time (test suites often can't share ports or databases). */
-export async function runRerun(
-  steps: RerunStep[],
-  root: string,
-  opts: { timeoutMs?: number; onStep?: (s: RerunStep) => void } = {},
-): Promise<RerunResult[]> {
+export async function runRerun(steps: RerunStep[], root: string, opts: { timeoutMs?: number; onStep?: (s: RerunStep) => void } = {}): Promise<RerunResult[]> {
   const out: RerunResult[] = [];
   for (const s of steps) {
     opts.onStep?.(s);

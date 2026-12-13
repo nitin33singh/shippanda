@@ -17,7 +17,7 @@ import { gateEvidence } from "../gate/render.js";
 import { currentReviewEvidence } from "../handoff/reviewResult.js";
 import { saveCapsule } from "../memory/save.js";
 import type { Session } from "../session/types.js";
-import { projectInfo, type ProjectInfo } from "../verify/project.js";
+import { projectInfo, type ProjectInfo } from "../project/project.js";
 import { expand } from "../verify/repo.js";
 import { verifyProject } from "../verify/sessions.js";
 
@@ -60,9 +60,7 @@ export interface HookInput {
 }
 
 export type MemoryOutput =
-  | { decision: "block"; reason: string }
-  | { systemMessage: string }
-  | { hookSpecificOutput: { hookEventName: "SessionStart"; additionalContext: string } };
+  { decision: "block"; reason: string } | { systemMessage: string } | { hookSpecificOutput: { hookEventName: "SessionStart"; additionalContext: string } };
 
 const real = (p: string) => {
   try {
@@ -106,7 +104,10 @@ function ensureCapsule(project: ProjectInfo): string {
   const path = defaultCapsulePath(project.branch);
   const abs = join(project.root, path);
   mkdirSync(dirname(abs), { recursive: true });
-  writeFileSync(abs, newCapsule({ id: branchSlug(project.branch ?? "main"), task: project.branch ?? "task", branch: project.branch, base: headCommit(project.root) }));
+  writeFileSync(
+    abs,
+    newCapsule({ id: branchSlug(project.branch ?? "main"), task: project.branch ?? "task", branch: project.branch, base: headCommit(project.root) }),
+  );
   return path;
 }
 
@@ -123,9 +124,7 @@ export async function checkpointOnStop(input: HookInput, session: Session, proje
   const path = ensureCapsule(project);
   const abs = real(join(project.root, path));
   const crossed = session.calls.findIndex((c) => c.context >= threshold);
-  const updated = session.events.some(
-    (e) => e.kind === "edit" && e.call >= crossed && e.files.some((f) => real(expand(f, e.cwd)) === abs),
-  );
+  const updated = session.events.some((e) => e.kind === "edit" && e.call >= crossed && e.files.some((f) => real(expand(f, e.cwd)) === abs));
   const report = verifyProject([session], project);
   saveCapsule(project, path, [session], report, await quickGateEvidence(project));
 
@@ -174,7 +173,15 @@ export function runSessionStartHook(input: HookInput): MemoryOutput | null {
 async function quickGateEvidence(project: ProjectInfo): Promise<string[]> {
   try {
     const base = defaultBase(project.root);
-    const r = await runGate({ root: project.root, files: changedFiles(project.root, base), base, config: project.config.gate, ignored: project.ignored, noTools: true, indexBudgetMs: 1500 });
+    const r = await runGate({
+      root: project.root,
+      files: changedFiles(project.root, base),
+      base,
+      config: project.config.gate,
+      ignored: project.ignored,
+      noTools: true,
+      indexBudgetMs: 1500,
+    });
     return [
       ...gateEvidence(r, { duplicatesChecked: project.config.gate.duplicates !== "off" }).filter((l) => !l.startsWith("- quality")),
       ...currentReviewEvidence(project.root, base),

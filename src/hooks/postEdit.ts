@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { runGate, type Finding } from "../gate/gate.js";
 import { agentMessage } from "../gate/render.js";
 import { cacheDir } from "../gate/repoIndex.js";
-import { projectInfo } from "../verify/project.js";
+import { projectInfo } from "../project/project.js";
 
 /** Input Claude Code sends to a PostToolUse hook. */
 export interface PostEditInput {
@@ -13,9 +13,7 @@ export interface PostEditInput {
   tool_input?: { file_path?: string; notebook_path?: string };
 }
 
-export type PostEditOutput =
-  | { decision: "block"; reason: string }
-  | { hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string } };
+export type PostEditOutput = { decision: "block"; reason: string } | { hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string } };
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 const key = (f: Finding) => `${f.check}|${f.file}|${f.rule}|${f.message}`;

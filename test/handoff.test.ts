@@ -9,7 +9,7 @@ import { drift, readCapsuleInfo, RECEIPT_MARKER, renderReceipt } from "../src/ha
 import { reviewBrief, reviewDiff } from "../src/handoff/review.js";
 import { renderShip, shipDecision } from "../src/handoff/ship.js";
 import { newCapsule, replaceSection } from "../src/memory/capsuleFile.js";
-import { projectInfo } from "../src/verify/project.js";
+import { projectInfo } from "../src/project/project.js";
 
 beforeAll(() => {
   process.env.SHIPPANDA_CACHE_DIR = mkdtempSync(join(tmpdir(), "shippanda-cache-"));
@@ -63,7 +63,18 @@ describe("receipt", () => {
       report: null,
       gate: {
         ...EMPTY_GATE,
-        findings: [{ check: "secret", level: "fail", tool: "shippanda", file: "src/auth/login.ts", line: 3, rule: "aws-access-key", message: "AWS access key (AKIA…)", hint: "move it to an environment variable" }],
+        findings: [
+          {
+            check: "secret",
+            level: "fail",
+            tool: "shippanda",
+            file: "src/auth/login.ts",
+            line: 3,
+            rule: "aws-access-key",
+            message: "AWS access key (AKIA…)",
+            hint: "move it to an environment variable",
+          },
+        ],
       },
       drift: ["src/utils/date.ts"],
     });
@@ -97,7 +108,12 @@ describe("review brief", () => {
     expect(diff).toContain("+export const login = () => 2;");
     expect(diff).not.toContain("package-lock.json");
     expect(diff).not.toContain(".capsule");
-    const brief = reviewBrief({ capsule: readCapsuleInfo(root, ".capsule/feat-rate-limit.capsule.md"), receipt: `${RECEIPT_MARKER}\n## receipt`, diff, truncated });
+    const brief = reviewBrief({
+      capsule: readCapsuleInfo(root, ".capsule/feat-rate-limit.capsule.md"),
+      receipt: `${RECEIPT_MARKER}\n## receipt`,
+      diff,
+      truncated,
+    });
     expect(brief).toContain("You are an independent code reviewer");
     expect(brief).not.toContain(RECEIPT_MARKER);
     expect(brief).toContain("```diff\ndiff --git");

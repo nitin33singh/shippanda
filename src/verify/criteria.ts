@@ -4,11 +4,11 @@
  * or when the criterion names it (`- [AC1] … (test: "blocks after 5")`).
  * Linking is plain text search: no AI, no guessing.
  */
-import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseCapsule } from "../format/capsule.js";
 import { isIndexable, isTestPath } from "../gate/repoIndex.js";
+import { repoFiles } from "../project/project.js";
 
 export interface TestLink {
   file: string;
@@ -35,13 +35,7 @@ export function testHints(text: string): string[] {
 }
 
 function testFiles(root: string): string[] {
-  try {
-    return execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] })
-      .split("\n")
-      .filter((f) => f && isTestPath(f) && isIndexable(f));
-  } catch {
-    return [];
-  }
+  return repoFiles(root).filter((f) => isTestPath(f) && isIndexable(f));
 }
 
 /** Reads the capsule's acceptance criteria and finds the tests linked to each. */

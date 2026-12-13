@@ -8,7 +8,7 @@ import { dirname, join, relative } from "node:path";
 import type { Session } from "../session/types.js";
 import { redact } from "../util/redact.js";
 import type { VerifyReport } from "../verify/engine.js";
-import type { ProjectInfo } from "../verify/project.js";
+import type { ProjectInfo } from "../project/project.js";
 import { evidenceLines } from "../verify/render.js";
 import { expand, isInside } from "../verify/repo.js";
 import { checkClassesOf, CHECK_ORDER } from "../verify/scripts.js";
@@ -78,7 +78,10 @@ export function saveCapsule(project: ProjectInfo, path: string, sessions: Sessio
   let text = readFileSync(abs, "utf8");
 
   const files = editedFiles(sessions, project).slice(0, MAX_REFS);
-  const auto = files.map((f) => fileRef(project.root, f)).filter((x): x is string => !!x).map((r) => `- ${r}`);
+  const auto = files
+    .map((f) => fileRef(project.root, f))
+    .filter((x): x is string => !!x)
+    .map((r) => `- ${r}`);
   const cmds = checkCommands(sessions, project);
   const autoPaths = new Set(files);
   const autoKinds = new Set(cmds.map((c) => /^- cmd (\w+):/.exec(c)?.[1]));
@@ -102,10 +105,9 @@ export function saveCapsule(project: ProjectInfo, path: string, sessions: Sessio
   if (add.length) text = replaceSection(text, "Sessions", [...listed, ...add]);
 
   mkdirSync(dirname(abs), { recursive: true });
-  writeFileSync(abs, text.endsWith("\n") ? text : text + "\n");
+  writeFileSync(abs, text.endsWith("\n") ? text : `${text}\n`);
   return { path, refs: auto.length, evidence: ev.length };
 }
 
 /** Rough token count of what loading the capsule costs. */
 export const capsuleTokens = (text: string) => Math.ceil(text.length / 4);
-

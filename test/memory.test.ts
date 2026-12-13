@@ -95,7 +95,13 @@ describe("capsule files", () => {
 describe("checkpoint and restart", () => {
   it("does nothing while the context is small", async () => {
     const root = repo();
-    const t = transcript(root, (b) => b.prompt("add rate limiting").call(40_000).tool("Edit", { file_path: join(root, "src/limit.ts") }).call(41_000, { text: "Done." }));
+    const t = transcript(root, (b) =>
+      b
+        .prompt("add rate limiting")
+        .call(40_000)
+        .tool("Edit", { file_path: join(root, "src/limit.ts") })
+        .call(41_000, { text: "Done." }),
+    );
     expect(await runStopHook({ transcript_path: t, cwd: root, session_id: "small" })).toBeNull();
   });
 
@@ -103,7 +109,12 @@ describe("checkpoint and restart", () => {
     const root = repo();
     const path = join(root, ".capsule/feat-rate-limit.capsule.md");
     const t1 = transcript(root, (b) =>
-      b.prompt("add rate limiting").call(120_000).tool("Edit", { file_path: join(root, "src/limit.ts") }).bash("npm test").call(160_000, { text: "Working on it." }),
+      b
+        .prompt("add rate limiting")
+        .call(120_000)
+        .tool("Edit", { file_path: join(root, "src/limit.ts") })
+        .bash("npm test")
+        .call(160_000, { text: "Working on it." }),
     );
     const first = await runStopHook({ transcript_path: t1, cwd: root, session_id: "big" });
     expect(first).toMatchObject({ decision: "block" });
@@ -117,7 +128,10 @@ describe("checkpoint and restart", () => {
     expect(await runStopHook({ transcript_path: t1, cwd: root, session_id: "big" })).toBeNull();
 
     // The agent fills the capsule; the next stop tells the user to /clear.
-    writeFileSync(path, replaceSection(replaceSection(saved, "Intent", ["Goal: limit failed logins.", "- [AC1] 5 failures per IP → 429"]), "Next", ["- add the reset test"]));
+    writeFileSync(
+      path,
+      replaceSection(replaceSection(saved, "Intent", ["Goal: limit failed logins.", "- [AC1] 5 failures per IP → 429"]), "Next", ["- add the reset test"]),
+    );
     const t2 = transcript(root, (b) =>
       b.prompt("add rate limiting").call(160_000).tool("Edit", { file_path: path }).call(165_000, { text: "Saved the capsule." }),
     );
@@ -128,7 +142,13 @@ describe("checkpoint and restart", () => {
   it("restarts on its own when Claude Code's auto-compact window is set", async () => {
     const root = repo();
     const path = join(root, ".capsule/feat-rate-limit.capsule.md");
-    const t1 = transcript(root, (b) => b.prompt("add rate limiting").call(160_000).tool("Edit", { file_path: join(root, "src/limit.ts") }).call(161_000, { text: "Working." }));
+    const t1 = transcript(root, (b) =>
+      b
+        .prompt("add rate limiting")
+        .call(160_000)
+        .tool("Edit", { file_path: join(root, "src/limit.ts") })
+        .call(161_000, { text: "Working." }),
+    );
     await runStopHook({ transcript_path: t1, cwd: root, session_id: "auto" });
     writeFileSync(path, replaceSection(readFileSync(path, "utf8"), "Intent", ["Goal: limit failed logins.", "- [AC1] 5 failures per IP → 429"]));
     const t2 = transcript(root, (b) => b.prompt("add rate limiting").call(162_000).tool("Edit", { file_path: path }).call(163_000, { text: "Saved." }));
@@ -146,7 +166,9 @@ describe("checkpoint and restart", () => {
     // A user's own /compact instructions win.
     expect(await runPreCompactHook({ transcript_path: t2, cwd: root, trigger: "manual", custom_instructions: "focus on the tests" })).toBeNull();
     // After compaction, the capsule comes back.
-    expect(runSessionStartHook({ cwd: root, source: "compact" })).toMatchObject({ hookSpecificOutput: { additionalContext: expect.stringContaining("limit failed logins") } });
+    expect(runSessionStartHook({ cwd: root, source: "compact" })).toMatchObject({
+      hookSpecificOutput: { additionalContext: expect.stringContaining("limit failed logins") },
+    });
   });
 
   it("sets the auto-compact window a little above the checkpoint, never below Claude Code's minimum", () => {
@@ -175,7 +197,7 @@ describe("checkpoint and restart", () => {
     expect(ctx).not.toContain("lint passed");
     expect(ctx).not.toContain("[changed since");
 
-    writeFileSync(join(root, "src/limit.ts"), SRC + "\nexport const x = 1;\n");
+    writeFileSync(join(root, "src/limit.ts"), `${SRC}\nexport const x = 1;\n`);
     const loaded = loadCapsule(root, ".capsule/feat-rate-limit.capsule.md")!;
     expect(loaded.changed).toBe(1);
     expect(loaded.text).toContain("[changed since the capsule was saved");
@@ -200,12 +222,34 @@ describe("codex sessions (experimental)", () => {
       line("session_meta", { id: "abc-123", cwd: "/work/app", git: { branch: "feat/x" } }, 0),
       line("event_msg", { type: "user_message", message: "add rate limiting" }, 1),
       line("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>cwd</environment_context>" }] }, 1),
-      line("response_item", { type: "custom_tool_call", name: "apply_patch", call_id: "c1", input: "*** Begin Patch\n*** Update File: src/limit.ts\n@@\n-a\n+b\n*** End Patch" }, 2),
+      line(
+        "response_item",
+        { type: "custom_tool_call", name: "apply_patch", call_id: "c1", input: "*** Begin Patch\n*** Update File: src/limit.ts\n@@\n-a\n+b\n*** End Patch" },
+        2,
+      ),
       line("response_item", { type: "custom_tool_call_output", call_id: "c1", output: "Success. Updated the following files:\nM src/limit.ts" }, 3),
-      line("response_item", { type: "function_call", name: "shell", call_id: "c2", arguments: JSON.stringify({ command: ["bash", "-lc", "npm test"], workdir: "/work/app" }) }, 4),
+      line(
+        "response_item",
+        { type: "function_call", name: "shell", call_id: "c2", arguments: JSON.stringify({ command: ["bash", "-lc", "npm test"], workdir: "/work/app" }) },
+        4,
+      ),
       line("response_item", { type: "function_call_output", call_id: "c2", output: JSON.stringify({ output: "1 failed", metadata: { exit_code: 1 } }) }, 5),
-      line("event_msg", { type: "token_count", info: { total_token_usage: { total_tokens: 900 }, last_token_usage: { input_tokens: 800, cached_input_tokens: 600, output_tokens: 100 } } }, 6),
-      line("event_msg", { type: "token_count", info: { total_token_usage: { total_tokens: 900 }, last_token_usage: { input_tokens: 800, cached_input_tokens: 600, output_tokens: 100 } } }, 6),
+      line(
+        "event_msg",
+        {
+          type: "token_count",
+          info: { total_token_usage: { total_tokens: 900 }, last_token_usage: { input_tokens: 800, cached_input_tokens: 600, output_tokens: 100 } },
+        },
+        6,
+      ),
+      line(
+        "event_msg",
+        {
+          type: "token_count",
+          info: { total_token_usage: { total_tokens: 900 }, last_token_usage: { input_tokens: 800, cached_input_tokens: 600, output_tokens: 100 } },
+        },
+        6,
+      ),
       line("event_msg", { type: "agent_message", message: "All tests pass." }, 7),
     ])!;
     expect(s).toMatchObject({ agent: "codex", id: "abc-123", cwd: "/work/app", branch: "feat/x" });

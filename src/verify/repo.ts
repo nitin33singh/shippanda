@@ -1,9 +1,9 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Event } from "../session/types.js";
-import { isCodePath } from "./project.js";
+import { isCodePath } from "../project/project.js";
 
-export const isInside = (p: string, root: string) => p === root || p.startsWith(root.endsWith("/") ? root : root + "/");
+export const isInside = (p: string, root: string) => p === root || p.startsWith(root.endsWith("/") ? root : `${root}/`);
 
 export function expand(p: string, base: string | null): string {
   let x = p.replace(/^["']|["']$/g, "");

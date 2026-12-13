@@ -7,7 +7,7 @@ import { defaultBase } from "../gate/changes.js";
 import { buildHandoff } from "../handoff/build.js";
 import { reviewBrief, reviewDiff } from "../handoff/review.js";
 import { diffState, parseReview, reviewLine, runReviewerSync, storedReview, storeReview } from "../handoff/reviewResult.js";
-import type { ProjectInfo } from "../verify/project.js";
+import type { ProjectInfo } from "../project/project.js";
 
 const DEFAULT_MIN_LINES = 20;
 const TIMEOUT_MS = 5 * 60_000;

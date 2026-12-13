@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RULES, RULES_END, RULES_START, mergeSettings, readSettings, rulesTargets, withRules, writeRules } from "../src/init.js";
+import { RULES, RULES_END, RULES_START, mergeSettings, readSettings, rulesTargets, withRules, writeRules } from "../src/setup/init.js";
 
 const HOOKS = {
   Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop" }] }],
@@ -14,7 +14,7 @@ describe("init: rules", () => {
     const first = withRules("# Project\n\nUse pnpm.\n");
     expect(first).toBe(`# Project\n\nUse pnpm.\n\n${RULES_START}\n${RULES}\n${RULES_END}\n`);
     expect(withRules(first)).toBe(first);
-    const old = first.replace("## ShipPanda", "## ShipPanda (old)") + "\n## Mine\n- keep me\n";
+    const old = `${first.replace("## ShipPanda", "## ShipPanda (old)")}\n## Mine\n- keep me\n`;
     const updated = withRules(old);
     expect(updated).toContain("## ShipPanda\n");
     expect(updated).not.toContain("(old)");
@@ -50,7 +50,10 @@ describe("init: settings", () => {
   });
 
   it("never adds a hook twice, and leaves a window the user chose", () => {
-    const current = { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" }, hooks: { Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop --strict" }] }] } };
+    const current = {
+      env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "250000" },
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "shippanda hook stop --strict" }] }] },
+    };
     const { settings, added } = mergeSettings(current, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "180000" }, hooks: HOOKS });
     expect(added).toEqual(["PostToolUse"]);
     expect(settings.env!.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("250000");

@@ -4,7 +4,8 @@
  * changed files only. ShipPanda never brings its own lint rules, and never runs
  * anything that needs the network (Semgrep only with local rule files).
  */
-import { spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import type { Readable } from "node:stream";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, relative } from "node:path";
@@ -34,7 +35,7 @@ export function run(cmd: string, args: string[], cwd: string, timeoutMs: number)
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    let child;
+    let child: ChildProcessByStdio<null, Readable, Readable>;
     try {
       child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" } });
     } catch {
@@ -106,7 +107,9 @@ function finding(tool: string, kind: CheckKind, level: Level, root: string, f: {
     file: rel(root, String(f.file ?? "")),
     line: Number(f.line) || 1,
     rule: f.rule == null ? null : String(f.rule),
-    message: String(f.message ?? "").replace(/\s+/g, " ").trim(),
+    message: String(f.message ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
   };
 }
 
@@ -119,7 +122,9 @@ export function parseEslint(out: string, root: string): ToolFinding[] {
   return list(out).flatMap((f) =>
     (Array.isArray(f.messages) ? f.messages : [])
       .filter((m: any) => m?.severity >= 1)
-      .map((m: any) => finding("eslint", "lint", m.severity >= 2 ? "fail" : "warn", root, { file: f.filePath, line: m.line, rule: m.ruleId, message: m.message })),
+      .map((m: any) =>
+        finding("eslint", "lint", m.severity >= 2 ? "fail" : "warn", root, { file: f.filePath, line: m.line, rule: m.ruleId, message: m.message }),
+      ),
   );
 }
 
@@ -130,7 +135,14 @@ export function parseRuff(out: string, root: string): ToolFinding[] {
 export function parseShellcheck(out: string, root: string): ToolFinding[] {
   return list(out)
     .filter((d) => d.level === "error" || d.level === "warning")
-    .map((d) => finding("shellcheck", "lint", d.level === "error" ? "fail" : "warn", root, { file: d.file, line: d.line, rule: d.code ? `SC${d.code}` : null, message: d.message }));
+    .map((d) =>
+      finding("shellcheck", "lint", d.level === "error" ? "fail" : "warn", root, {
+        file: d.file,
+        line: d.line,
+        rule: d.code ? `SC${d.code}` : null,
+        message: d.message,
+      }),
+    );
 }
 
 export function parsePhpLint(out: string, file: string): ToolFinding[] {
@@ -142,7 +154,12 @@ export function parsePhpLint(out: string, file: string): ToolFinding[] {
 export function parseGitleaks(out: string, root: string): ToolFinding[] {
   // Never pass on the secret itself: only where it is and what kind it is.
   return list(out).map((d) =>
-    finding("gitleaks", "secret", "fail", root, { file: d.File, line: d.StartLine, rule: d.RuleID, message: `${String(d.Description ?? "possible secret").trim()} (value hidden)` }),
+    finding("gitleaks", "secret", "fail", root, {
+      file: d.File,
+      line: d.StartLine,
+      rule: d.RuleID,
+      message: `${String(d.Description ?? "possible secret").trim()} (value hidden)`,
+    }),
   );
 }
 
@@ -174,7 +191,14 @@ export function parsePrettier(out: string, root: string): ToolFinding[] {
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("["))
-    .map((f) => ({ ...finding("prettier", "format", "warn", root, { file: f, line: 1, rule: "format", message: "not formatted with the project's Prettier settings (run prettier --write)" }) }));
+    .map((f) => ({
+      ...finding("prettier", "format", "warn", root, {
+        file: f,
+        line: 1,
+        rule: "format",
+        message: "not formatted with the project's Prettier settings (run prettier --write)",
+      }),
+    }));
 }
 
 export function parseGolangci(out: string, root: string): ToolFinding[] {
@@ -214,14 +238,31 @@ export function parseSemgrep(out: string, root: string): ToolFinding[] {
   const results = json(out)?.results;
   return (Array.isArray(results) ? results : [])
     .filter((r: any) => r?.extra?.severity === "ERROR" || r?.extra?.severity === "WARNING")
-    .map((r: any) => finding("semgrep", "security", r.extra.severity === "ERROR" ? "fail" : "warn", root, { file: r.path, line: r.start?.line, rule: r.check_id, message: r.extra.message }));
+    .map((r: any) =>
+      finding("semgrep", "security", r.extra.severity === "ERROR" ? "fail" : "warn", root, {
+        file: r.path,
+        line: r.start?.line,
+        rule: r.check_id,
+        message: r.extra.message,
+      }),
+    );
 }
 
 // ---- adapters ---------------------------------------------------------------
 
 const ESLINT_CONFIGS = [
-  "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts",
-  ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yml", ".eslintrc.yaml",
+  "eslint.config.js",
+  "eslint.config.mjs",
+  "eslint.config.cjs",
+  "eslint.config.ts",
+  "eslint.config.mts",
+  "eslint.config.cts",
+  ".eslintrc",
+  ".eslintrc.js",
+  ".eslintrc.cjs",
+  ".eslintrc.json",
+  ".eslintrc.yml",
+  ".eslintrc.yaml",
 ];
 
 function hasRuffConfig(root: string): boolean {
@@ -248,8 +289,19 @@ function hasMypyConfig(root: string): boolean {
 }
 
 const PRETTIER_CONFIGS = [
-  ".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.json5", ".prettierrc.js", ".prettierrc.cjs",
-  ".prettierrc.mjs", ".prettierrc.toml", "prettier.config.js", "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts",
+  ".prettierrc",
+  ".prettierrc.json",
+  ".prettierrc.yml",
+  ".prettierrc.yaml",
+  ".prettierrc.json5",
+  ".prettierrc.js",
+  ".prettierrc.cjs",
+  ".prettierrc.mjs",
+  ".prettierrc.toml",
+  "prettier.config.js",
+  "prettier.config.cjs",
+  "prettier.config.mjs",
+  "prettier.config.ts",
 ];
 const hasPrettierConfig = (root: string) => !!anyExists(root, PRETTIER_CONFIGS) || json(textOf(root, "package.json"))?.prettier !== undefined;
 

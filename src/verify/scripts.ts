@@ -1,5 +1,5 @@
 import { CHECK_CLASSES, type CommandClass, isPartialTestRun, segmentsOf, unwrap } from "./commands.js";
-import type { Scripts } from "./project.js";
+import type { Scripts } from "../project/project.js";
 
 export type CheckClass = "test" | "typecheck" | "lint" | "build";
 export const CHECK_ORDER: CheckClass[] = ["test", "typecheck", "lint", "build"];
@@ -52,7 +52,7 @@ const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 function customMatches(entry: string, seg: string, whole: string): boolean {
   const e = norm(entry);
   if (!e) return false;
-  return [norm(unwrap(seg)), norm(whole)].some((x) => x === e || x.startsWith(e + " "));
+  return [norm(unwrap(seg)), norm(whole)].some((x) => x === e || x.startsWith(`${e} `));
 }
 
 /**

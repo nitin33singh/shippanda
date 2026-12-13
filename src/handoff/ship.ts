@@ -57,5 +57,5 @@ export function renderShip(h: Handoff, r: ShipResult, branch: string | null): st
       ? `Not ready to ship: ${r.failures.length} to fix · ${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}`
       : `Ready to ship${r.warnings.length ? ` · ${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}` : ""} ✔`,
   );
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }

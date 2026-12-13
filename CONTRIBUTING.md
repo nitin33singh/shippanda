@@ -20,10 +20,27 @@ cd shippanda
 npm install
 npm test               # run the tests
 npm run typecheck
+npm run lint           # formatting and lint (npm run format fixes most of it)
 npm run build && node dist/cli.js verify   # try your build on a real repo
 ```
 
 The [guide](docs/guide.md) explains how verdicts are decided, which is the best way to understand the code.
+
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| `src/cli.ts`, `src/commands/` | The CLI: `cli.ts` routes, each command has its own file |
+| `src/adapters/` | Readers for agent session logs (Claude Code, Codex) |
+| `src/verify/` | Claims, checks, CI parity, criteria, re-runs and regression proofs |
+| `src/gate/` | `check`: copied code, secrets, and the adapters for your linters and scanners |
+| `src/memory/`, `src/format/` | The task capsule: create, save, load, compile, spec import, and the Capsule format |
+| `src/handoff/` | `pr`, `review` and `ship` |
+| `src/hooks/` | The Claude Code hooks |
+| `src/project/`, `src/setup/` | `.shippanda.json` and repo facts; `init` (rules and settings) |
+| `src/stats/` | `stats` and `timeline` |
+| `plugin/`, `action.yml` | The Claude Code plugin and the GitHub Action |
+| `test/` | Tests with made-up sessions; `accuracy.test.ts` is the verdict benchmark (`npm run bench`) |
 
 ## The rules
 
@@ -40,7 +57,7 @@ These keep ShipPanda trustworthy. Pull requests that break them can't be merged.
 
 - Fork the repo and create a branch from `main`.
 - Keep each pull request focused on one thing.
-- Make sure `npm test`, `npm run typecheck` and `npm run build` pass. CI runs them on Node 22 and 24, and ShipPanda runs its own merge gate on every change.
+- Make sure `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` pass. `npm run format` fixes formatting and most lint findings for you. CI runs them on Node 22 and 24, and ShipPanda runs its own merge gate on every change.
 - Explain what changed and why in the pull request description. For verdict changes, show a before and after.
 
 ### How review and merging work

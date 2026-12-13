@@ -9,7 +9,16 @@ import { execFileSync } from "node:child_process";
 import type { CapsuleInfo } from "./receipt.js";
 
 const LOCKFILES = [
-  "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "composer.lock", "Cargo.lock", "poetry.lock", "Gemfile.lock", "go.sum", "uv.lock",
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lockb",
+  "composer.lock",
+  "Cargo.lock",
+  "poetry.lock",
+  "Gemfile.lock",
+  "go.sum",
+  "uv.lock",
 ];
 
 /** Unified diff against `base`, without lockfiles and capsules, cut to `maxLines`. */
@@ -53,5 +62,5 @@ export function reviewBrief(o: { capsule: CapsuleInfo | null; receipt: string; d
   if (o.capsule?.next.length) out.push("### Next steps the agent planned", ...o.capsule.next, "");
   out.push("### Diff", "```diff", o.diff.trimEnd() || "(no changes)", "```");
   if (o.truncated) out.push("", "(The diff was cut to fit; review what is shown and say which files you could not see.)");
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }

@@ -28,8 +28,7 @@ describe("parseClaudeSession", () => {
 
   it("counts each API message once even when streamed over several lines", () => {
     const usage = { input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 999, output_tokens: 5 };
-    const line = (content: unknown[]) =>
-      JSON.stringify({ type: "assistant", message: { id: "msg_same", usage, content } });
+    const line = (content: unknown[]) => JSON.stringify({ type: "assistant", message: { id: "msg_same", usage, content } });
     const s = parseClaudeSession([
       JSON.stringify({ type: "user", message: { content: "hi" } }),
       line([{ type: "thinking", thinking: "" }]),
@@ -47,19 +46,13 @@ describe("parseClaudeSession", () => {
   });
 
   it("records shell writes as edits, ordered around checks", () => {
-    const s = parseClaudeSession(
-      session().prompt("x").call(1000).bash("sed -i 's/a/b/' src/a.ts && npm test").bash("npm test && echo x > out.txt").lines,
-    )!;
+    const s = parseClaudeSession(session().prompt("x").call(1000).bash("sed -i 's/a/b/' src/a.ts && npm test").bash("npm test && echo x > out.txt").lines)!;
     expect(s.events.map((e) => e.kind)).toEqual(["edit", "command", "command", "edit"]);
     expect(s.events[0]).toMatchObject({ via: "shell" });
   });
 
   it("ignores failed edits, sidechains and non-prompt user lines", () => {
-    const b = session()
-      .prompt("<command-name>/clear</command-name>")
-      .prompt("real prompt")
-      .call(1000)
-      .tool("Edit", { file_path: "a.ts" }, { error: true });
+    const b = session().prompt("<command-name>/clear</command-name>").prompt("real prompt").call(1000).tool("Edit", { file_path: "a.ts" }, { error: true });
     b.lines.push(JSON.stringify({ type: "assistant", isSidechain: true, message: { id: "side", usage: { input_tokens: 9 } } }));
     const s = parseClaudeSession(b.lines)!;
     expect(s.turns.map((t) => t.prompt)).toEqual(["real prompt"]);

@@ -7,7 +7,7 @@ import { buildHandoff } from "../src/handoff/build.js";
 import { currentReviewEvidence, diffState, parseReview, storedReview, storeReview } from "../src/handoff/reviewResult.js";
 import { shipDecision } from "../src/handoff/ship.js";
 import { reviewOnStop } from "../src/hooks/reviewOnStop.js";
-import { projectInfo } from "../src/verify/project.js";
+import { projectInfo } from "../src/project/project.js";
 
 beforeEach(() => {
   process.env.SHIPPANDA_CACHE_DIR = mkdtempSync(join(tmpdir(), "shippanda-cache-"));
@@ -24,7 +24,7 @@ function repo(config?: object): string {
   git("add", "-A");
   git("commit", "-qm", "init");
   git("checkout", "-qb", "feat/x");
-  writeFileSync(join(root, "src/a.ts"), Array.from({ length: 30 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n");
+  writeFileSync(join(root, "src/a.ts"), `${Array.from({ length: 30 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`);
   if (config) writeFileSync(join(root, ".shippanda.json"), JSON.stringify(config));
   return root;
 }

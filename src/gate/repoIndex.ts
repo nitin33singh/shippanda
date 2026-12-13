@@ -4,11 +4,11 @@
  * after the first run only changed files are re-read.
  */
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, type Stats, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { kgramHashes, tokenize, winnow } from "./tokens.js";
+import { repoFiles } from "../project/project.js";
 
 export const K = 15;
 export const W = 10;
@@ -22,11 +22,13 @@ const CODE_EXT = new Set(
     ".c .h .cc .cpp .cxx .hpp .hh .cs .fs .ex .exs .erl .clj .dart .lua .pl .r .jl .sh .bash .zsh .sql .groovy .hs .ml .nim .zig"
   ).split(" "),
 );
-const SKIP_PATH = /(?:^|\/)(?:node_modules|vendor|dist|build|out|target|coverage|\.next|\.nuxt|\.venv|venv|__pycache__|\.git|third_party|generated|gen)\/|\.min\.[a-z]+$|(?:^|\/)[^/]*(?:\.generated|\.pb|_pb2|\.g)\.[a-z]+$/i;
+const SKIP_PATH =
+  /(?:^|\/)(?:node_modules|vendor|dist|build|out|target|coverage|\.next|\.nuxt|\.venv|venv|__pycache__|\.git|third_party|generated|gen)\/|\.min\.[a-z]+$|(?:^|\/)[^/]*(?:\.generated|\.pb|_pb2|\.g)\.[a-z]+$/i;
 
 export const isIndexable = (path: string) => CODE_EXT.has(extname(path).toLowerCase()) && !SKIP_PATH.test(path);
 
-const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|__mocks__|testdata)\/|\.(?:test|spec|e2e)\.[a-z]+$|_(?:test|spec)\.[a-z]+$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:php|java|kt|cs|swift|scala)$/;
+const TEST_PATH =
+  /(?:^|\/)(?:tests?|__tests__|specs?|e2e|fixtures?|__mocks__|testdata)\/|\.(?:test|spec|e2e)\.[a-z]+$|_(?:test|spec)\.[a-z]+$|(?:^|\/)test_[^/]*\.py$|Tests?\.(?:php|java|kt|cs|swift|scala)$/;
 /** Test code repeats setup on purpose, so it is left out of duplicate checks by default. */
 export const isTestPath = (path: string) => TEST_PATH.test(path);
 
@@ -47,20 +49,6 @@ export interface RepoIndex {
 export function cacheDir(root: string): string {
   const base = process.env.SHIPPANDA_CACHE_DIR ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "shippanda");
   return join(base, createHash("sha1").update(root).digest("hex").slice(0, 16));
-}
-
-function trackedFiles(root: string): string[] {
-  try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return out.split("\0").filter(Boolean);
-  } catch {
-    return [];
-  }
 }
 
 /** Fingerprints of one file's text. */
@@ -108,7 +96,7 @@ export function updateIndex(
 ): RepoIndex {
   const started = Date.now();
   const idx = loadIndex(root);
-  const listed = (opts.files ?? trackedFiles(root)).filter((f) => isIndexable(f) && !opts.ignored?.(f)).slice(0, MAX_FILES);
+  const listed = (opts.files ?? repoFiles(root)).filter((f) => isIndexable(f) && !opts.ignored?.(f)).slice(0, MAX_FILES);
   // Files that must be current (the ones being checked) go first, so a time budget never skips them.
   const first = (opts.first ?? []).filter((f) => listed.includes(f));
   const files = [...first, ...listed.filter((f) => !first.includes(f))];
@@ -126,7 +114,7 @@ export function updateIndex(
       complete = false;
       break;
     }
-    let st;
+    let st: Stats;
     try {
       st = statSync(join(root, f));
     } catch {

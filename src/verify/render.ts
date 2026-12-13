@@ -49,7 +49,7 @@ export function renderVerify(r: VerifyReport, ctx: { branch: string | null }): s
 
   const s = r.summary;
   out.push(`Result: ${s.contradicted} contradicted · ${s.unverified} unverified · ${s.verified} verified`);
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }
 
 /** Evidence lines for the capsule's `## Evidence` section (SPEC §3.4). */

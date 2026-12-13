@@ -29,7 +29,6 @@ export interface DuplicateOptions {
   minLines?: number;
 }
 
-
 /** Name of the function or method that contains `line` (1-based), if one can be found above it. */
 export function enclosingSymbol(lines: string[], line: number): string | null {
   for (let i = Math.min(line, lines.length) - 1; i >= 0 && i >= line - 200; i--) {
@@ -66,7 +65,8 @@ function substantial(T: Token[], a: number, b: number): boolean {
   return total > 0 && grams.size / total >= 0.55;
 }
 
-const BOILERPLATE_LINE = /^\s*(?:$|[{}()[\];,]+$|<\?php|namespace\b|package\b|import\b|from\s+\S+\s+import\b|use\s+[\w\\]+(?:\s+as\s+\w+)?\s*;|using\s+[\w.]+\s*;|#include\b|require(?:_once)?\b|include(?:_once)?\b|export\s+\*|@\w+|\*|\/\/|#)/;
+const BOILERPLATE_LINE =
+  /^\s*(?:$|[{}()[\];,]+$|<\?php|namespace\b|package\b|import\b|from\s+\S+\s+import\b|use\s+[\w\\]+(?:\s+as\s+\w+)?\s*;|using\s+[\w.]+\s*;|#include\b|require(?:_once)?\b|include(?:_once)?\b|export\s+\*|@\w+|\*|\/\/|#)/;
 
 /** Lines in [start, end] that hold logic, not imports, braces or annotations. */
 function meaningfulLines(lines: string[], start: number, end: number): number {

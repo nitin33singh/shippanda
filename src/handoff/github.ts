@@ -3,7 +3,13 @@ import { execFileSync } from "node:child_process";
 import { RECEIPT_MARKER } from "./receipt.js";
 
 function gh(root: string, args: string[], input?: string): string {
-  return execFileSync("gh", args, { cwd: root, encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024 }).trim();
+  return execFileSync("gh", args, {
+    cwd: root,
+    encoding: "utf8",
+    input,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    maxBuffer: 16 * 1024 * 1024,
+  }).trim();
 }
 
 /** Creates the receipt comment on the PR, or updates ShipPanda's earlier one. Returns the comment URL. */

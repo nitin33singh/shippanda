@@ -1,6 +1,6 @@
 import { readClaudeSession } from "../adapters/claude-code.js";
 import type { VerifyReport } from "../verify/engine.js";
-import { projectInfo } from "../verify/project.js";
+import { projectInfo } from "../project/project.js";
 import { verifyProject } from "../verify/sessions.js";
 import { reviewOnStop } from "./reviewOnStop.js";
 import { checkpointOnStop, type MemoryOutput } from "./memory.js";

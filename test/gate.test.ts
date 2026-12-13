@@ -11,7 +11,7 @@ import { findSecrets } from "../src/gate/secrets.js";
 import { stripComments, tokenize } from "../src/gate/tokens.js";
 import { parseEslint, parseGitleaks, parsePhpLint, parseRuff, parseSemgrep, parseShellcheck } from "../src/gate/tools.js";
 import { runPostEditHook } from "../src/hooks/postEdit.js";
-import { parseConfig } from "../src/verify/config.js";
+import { parseConfig } from "../src/project/config.js";
 
 beforeAll(() => {
   process.env.SHIPPANDA_CACHE_DIR = mkdtempSync(join(tmpdir(), "shippanda-cache-"));
@@ -106,7 +106,7 @@ describe("duplicate detection", () => {
     write(root, "src/b.ts", DATE_FN.replace("toDisplayDate", "toDisplayDate2"));
     const d = findDuplicates(root, "src/b.ts", [[1, 9]], updateIndex(root));
     expect(d[0]?.identical).toBe(false);
-    write(root, "src/c.ts", "\n" + DATE_FN);
+    write(root, "src/c.ts", `\n${DATE_FN}`);
     const c = findDuplicates(root, "src/c.ts", [[1, 10]], updateIndex(root));
     expect(c.some((x) => x.identical)).toBe(true);
   });
@@ -203,7 +203,13 @@ describe("tool output parsers", () => {
   const root = "/repo";
   it("eslint: errors fail, warnings warn", () => {
     const out = JSON.stringify([
-      { filePath: "/repo/src/a.ts", messages: [{ severity: 2, line: 3, ruleId: "no-undef", message: "x is not defined" }, { severity: 1, line: 4, ruleId: "no-console", message: "Unexpected console" }] },
+      {
+        filePath: "/repo/src/a.ts",
+        messages: [
+          { severity: 2, line: 3, ruleId: "no-undef", message: "x is not defined" },
+          { severity: 1, line: 4, ruleId: "no-console", message: "Unexpected console" },
+        ],
+      },
     ]);
     expect(parseEslint(out, root)).toEqual([
       { tool: "eslint", kind: "lint", level: "fail", file: "src/a.ts", line: 3, rule: "no-undef", message: "x is not defined" },
@@ -212,13 +218,30 @@ describe("tool output parsers", () => {
     expect(parseEslint("not json", root)).toEqual([]);
   });
   it("ruff, shellcheck, php -l, gitleaks, semgrep", () => {
-    expect(parseRuff(JSON.stringify([{ filename: "/repo/a.py", location: { row: 2 }, code: "F401", message: "unused import" }]), root)[0]).toMatchObject({ file: "a.py", line: 2, rule: "F401", level: "fail" });
-    expect(parseShellcheck(JSON.stringify([{ file: "s.sh", line: 5, level: "warning", code: 2086, message: "Quote this" }]), root)[0]).toMatchObject({ rule: "SC2086", level: "warn" });
+    expect(parseRuff(JSON.stringify([{ filename: "/repo/a.py", location: { row: 2 }, code: "F401", message: "unused import" }]), root)[0]).toMatchObject({
+      file: "a.py",
+      line: 2,
+      rule: "F401",
+      level: "fail",
+    });
+    expect(parseShellcheck(JSON.stringify([{ file: "s.sh", line: 5, level: "warning", code: 2086, message: "Quote this" }]), root)[0]).toMatchObject({
+      rule: "SC2086",
+      level: "warn",
+    });
     expect(parsePhpLint('PHP Parse error:  syntax error, unexpected "}" in a.php on line 7', "a.php")[0]).toMatchObject({ line: 7, level: "fail" });
-    expect(parseGitleaks(JSON.stringify([{ File: "/repo/c.env", StartLine: 1, RuleID: "generic-api-key", Description: "Generic API Key", Secret: "abc" }]), root)[0]).toMatchObject({ kind: "secret", file: "c.env" });
+    expect(
+      parseGitleaks(JSON.stringify([{ File: "/repo/c.env", StartLine: 1, RuleID: "generic-api-key", Description: "Generic API Key", Secret: "abc" }]), root)[0],
+    ).toMatchObject({ kind: "secret", file: "c.env" });
     expect(JSON.stringify(parseGitleaks(JSON.stringify([{ File: "c", StartLine: 1, Secret: "TOPSECRET" }]), root))).not.toContain("TOPSECRET");
-    const sg = { results: [{ path: "a.py", start: { line: 9 }, check_id: "sqli", extra: { severity: "ERROR", message: "SQL injection" } }, { path: "a.py", start: { line: 1 }, check_id: "info", extra: { severity: "INFO", message: "x" } }] };
-    expect(parseSemgrep(JSON.stringify(sg), root)).toEqual([{ tool: "semgrep", kind: "security", level: "fail", file: "a.py", line: 9, rule: "sqli", message: "SQL injection" }]);
+    const sg = {
+      results: [
+        { path: "a.py", start: { line: 9 }, check_id: "sqli", extra: { severity: "ERROR", message: "SQL injection" } },
+        { path: "a.py", start: { line: 1 }, check_id: "info", extra: { severity: "INFO", message: "x" } },
+      ],
+    };
+    expect(parseSemgrep(JSON.stringify(sg), root)).toEqual([
+      { tool: "semgrep", kind: "security", level: "fail", file: "a.py", line: 9, rule: "sqli", message: "SQL injection" },
+    ]);
   });
 });
 
@@ -243,7 +266,7 @@ describe("gate config", () => {
       ignore: [{ path: "test/fixtures/", check: "secret", reason: "fake keys used by tests" }],
     });
     expect(errors.some((e) => e.includes('"nope"'))).toBe(true);
-    expect(errors.some((e) => e.includes("needs a \"reason\""))).toBe(true);
+    expect(errors.some((e) => e.includes('needs a "reason"'))).toBe(true);
   });
 });
 

@@ -90,18 +90,14 @@ describe("verify", () => {
   });
 
   it("contradicts a claim when code changed after the test run", () => {
-    const s = parse(
-      session().prompt("x").call(1000).bash("npm test").tool("Edit", { file_path: "src/a.ts" }).call(2000, { text: "Tests pass." }).lines,
-    );
+    const s = parse(session().prompt("x").call(1000).bash("npm test").tool("Edit", { file_path: "src/a.ts" }).call(2000, { text: "Tests pass." }).lines);
     const r = verify({ sessions: [s], scripts });
     expect(r.claims[0]).toMatchObject({ status: "contradicted" });
     expect(r.claims[0]?.detail).toMatch(/stale/);
   });
 
   it("ignores doc-only edits", () => {
-    const s = parse(
-      session().prompt("x").call(1000).bash("npm test").tool("Edit", { file_path: "README.md" }).call(2000, { text: "Tests pass." }).lines,
-    );
+    const s = parse(session().prompt("x").call(1000).bash("npm test").tool("Edit", { file_path: "README.md" }).call(2000, { text: "Tests pass." }).lines);
     expect(verify({ sessions: [s], scripts }).claims[0]?.status).toBe("verified");
   });
 
@@ -187,7 +183,8 @@ describe("stopReason", () => {
 describe("cross-repo sessions", () => {
   it("skips claims that name another repo", () => {
     const s = parse(
-      session().prompt("x").call(1).tool("Edit", { file_path: "a.ts" }).bash("npm test").call(2, { text: "api-server: all tests pass. Here, tests pass too." }).lines,
+      session().prompt("x").call(1).tool("Edit", { file_path: "a.ts" }).bash("npm test").call(2, { text: "api-server: all tests pass. Here, tests pass too." })
+        .lines,
     );
     const r = verify({ sessions: [s], root: "/repo/web", otherRepos: ["api-server"] });
     expect(r.claims.map((c) => c.claim.text)).toEqual(["Here, tests pass too."]);

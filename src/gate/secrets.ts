@@ -27,7 +27,8 @@ const RULES: Array<{ rule: string; label: string; rx: RegExp }> = [
 ];
 
 const GENERIC = /\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|access[_-]?token|auth[_-]?token|client[_-]?secret)\b["']?\s*[:=]\s*["']([^"'\s]{8,})["']/i;
-const PLACEHOLDER = /example|sample|dummy|changeme|change_me|placeholder|your[_-]|xxx|\*\*\*|<|\$\{|\{\{|process\.env|getenv|environ|test|fake|mock|redacted|secret123|password123/i;
+const PLACEHOLDER =
+  /example|sample|dummy|changeme|change_me|placeholder|your[_-]|xxx|\*\*\*|<|\$\{|\{\{|process\.env|getenv|environ|test|fake|mock|redacted|secret123|password123/i;
 
 function entropy(s: string): number {
   const freq = new Map<string, number>();

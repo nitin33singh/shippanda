@@ -8,7 +8,7 @@ import { findCapsule } from "../memory/capsuleFile.js";
 import { ciCommands } from "./ci.js";
 import { type Criterion, linkCriteria } from "./criteria.js";
 import { verify, type VerifyReport } from "./engine.js";
-import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, type ProjectInfo } from "./project.js";
+import { latestWorkingTreeChange, nestedWorktrees, otherRepoNames, type ProjectInfo } from "../project/project.js";
 import { commandDir, eventInRepo, isInside } from "./repo.js";
 
 export const MAIN_BRANCHES = new Set(["main", "master", "trunk", "develop"]);
@@ -65,9 +65,7 @@ export function sessionDirs(sessions: Session[]): string[] {
 export function branchSessions(all: Session[], project: ProjectInfo, sessionPrefix?: string): Session[] {
   const exclude = nestedWorktrees(project.root);
   let sessions = all.filter(
-    (s) =>
-      s.cwds.some((d) => isInside(d, project.root) && !exclude.some((x) => isInside(d, x))) ||
-      s.events.some((e) => eventInRepo(e, project.root, exclude)),
+    (s) => s.cwds.some((d) => isInside(d, project.root) && !exclude.some((x) => isInside(d, x))) || s.events.some((e) => eventInRepo(e, project.root, exclude)),
   );
   if (sessionPrefix) return sessions.filter((s) => s.id.startsWith(sessionPrefix));
   // Branch is only known for sessions that ran inside this repo; cross-repo sessions are kept.

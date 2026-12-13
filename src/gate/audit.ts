@@ -66,7 +66,9 @@ export function parsePipAudit(out: string, manifest: string): Advisory[] {
       pkg: String(d.name),
       version: d.version ? String(d.version) : null,
       id: String(v.id),
-      title: String(v.description ?? v.id).split("\n")[0]!.slice(0, 120),
+      title: String(v.description ?? v.id)
+        .split("\n")[0]!
+        .slice(0, 120),
       severity: "unknown" as const,
       fix: Array.isArray(v.fix_versions) && v.fix_versions.length > 0,
     })),
@@ -102,7 +104,9 @@ export function parseOsv(out: string): Advisory[] {
       const groups: any[] = Array.isArray(p?.groups) ? p.groups : [];
       return (Array.isArray(p?.vulnerabilities) ? p.vulnerabilities : []).map((v: any) => ({
         tool: "osv-scanner",
-        manifest: String(r.source?.path ?? "lockfile").split("/").pop()!,
+        manifest: String(r.source?.path ?? "lockfile")
+          .split("/")
+          .pop()!,
         pkg: String(p.package?.name ?? "?"),
         version: p.package?.version ? String(p.package.version) : null,
         id: String(v.id),
@@ -126,7 +130,9 @@ export async function runAudit(root: string, timeoutMs = 180_000): Promise<{ adv
   const pip = onPath("pip-audit");
   if (pip && (has("requirements.txt") || has("pyproject.toml"))) {
     toolsRun.push("pip-audit");
-    const args = has("requirements.txt") ? ["-f", "json", "--progress-spinner", "off", "-r", "requirements.txt"] : ["-f", "json", "--progress-spinner", "off", "."];
+    const args = has("requirements.txt")
+      ? ["-f", "json", "--progress-spinner", "off", "-r", "requirements.txt"]
+      : ["-f", "json", "--progress-spinner", "off", "."];
     jobs.push(run(pip, args, root, timeoutMs).then((r) => parsePipAudit(r.stdout, has("requirements.txt") ? "requirements.txt" : "pyproject.toml")));
   }
   if (has("composer.lock") && onPath("composer")) {
@@ -139,14 +145,12 @@ export async function runAudit(root: string, timeoutMs = 180_000): Promise<{ adv
     jobs.push(run(osv, ["--format", "json", "-r", "."], root, timeoutMs).then((r) => parseOsv(r.stdout)));
   }
   const seen = new Set<string>();
-  const advisories = (await Promise.all(jobs.map((j) => j.catch(() => [] as Advisory[]))))
-    .flat()
-    .filter((a) => {
-      const key = `${a.pkg}|${a.id}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  const advisories = (await Promise.all(jobs.map((j) => j.catch(() => [] as Advisory[])))).flat().filter((a) => {
+    const key = `${a.pkg}|${a.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return { advisories, toolsRun };
 }
 

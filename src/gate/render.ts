@@ -59,7 +59,7 @@ export function renderGate(r: GateResult, ctx: { base: string }): string {
   const tools = ["duplicates", "secrets", ...r.toolsRun].join(", ");
   out.push(`Result: ${summary(r)}   (checked: ${tools})`);
   if (r.indexIncomplete) out.push("Note: the duplicate index is still being built; run again to check against the whole repo.");
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }
 
 /** Message for the agent, from the post-edit hook. */
@@ -80,7 +80,11 @@ const MAX_PER_AREA = 3;
 export function gateEvidence(r: GateResult, opts: { duplicatesChecked?: boolean } = {}): string[] {
   if (r.files.length === 0) return [];
   const areas: Array<{ id: string; checks: Finding["check"][]; clean: string | null }> = [
-    { id: "security", checks: ["secret", "security", "dependency"], clean: `no secrets${r.toolsRun.includes("semgrep") ? " or security findings" : ""} in the changed lines` },
+    {
+      id: "security",
+      checks: ["secret", "security", "dependency"],
+      clean: `no secrets${r.toolsRun.includes("semgrep") ? " or security findings" : ""} in the changed lines`,
+    },
     {
       id: "quality",
       checks: ["lint", "typecheck", "format"],
@@ -98,8 +102,10 @@ export function gateEvidence(r: GateResult, opts: { duplicatesChecked?: boolean 
       else if (a.id === "quality") out.push("- quality ⚠️ no linter or typechecker is set up for the changed files");
       continue;
     }
-    for (const f of fs.slice(0, MAX_PER_AREA)) out.push(`- ${a.id} ${f.level === "fail" ? "❌" : "⚠️"} ${LABEL[f.check]} ${loc(f)} ${clean(f.message).slice(0, 120)}`);
-    if (fs.length > MAX_PER_AREA) out.push(`- ${a.id} ${fs.some((f) => f.level === "fail") ? "❌" : "⚠️"} +${fs.length - MAX_PER_AREA} more (run shippanda check)`);
+    for (const f of fs.slice(0, MAX_PER_AREA))
+      out.push(`- ${a.id} ${f.level === "fail" ? "❌" : "⚠️"} ${LABEL[f.check]} ${loc(f)} ${clean(f.message).slice(0, 120)}`);
+    if (fs.length > MAX_PER_AREA)
+      out.push(`- ${a.id} ${fs.some((f) => f.level === "fail") ? "❌" : "⚠️"} +${fs.length - MAX_PER_AREA} more (run shippanda check)`);
   }
   return out;
 }

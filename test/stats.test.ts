@@ -18,7 +18,12 @@ describe("simulateCheckpoint", () => {
   });
 
   it("charges a re-read for files read before a restart and touched after it", () => {
-    const b = session().prompt("x").call(50_000).tool("Read", { file_path: "/w/a.ts" }, { text: "x".repeat(40_000) }).call(110_000).call(130_000);
+    const b = session()
+      .prompt("x")
+      .call(50_000)
+      .tool("Read", { file_path: "/w/a.ts" }, { text: "x".repeat(40_000) })
+      .call(110_000)
+      .call(130_000);
     b.tool("Edit", { file_path: "/w/a.ts" }).call(140_000);
     const r = simulateCheckpoint([parse(b.lines)], 120_000, 2_000);
     expect(r.restarts).toBe(1);
@@ -61,7 +66,10 @@ describe("computeStats", () => {
 
   const unchecked = session({ id: "d", branch: "feat/d" }).prompt("t").call(30_000).tool("Edit", { file_path: "c.ts" }).call(31_000);
 
-  const r = computeStats([verified, stale, partial, unchecked].map((b) => parse(b.lines)), { home: "/nowhere" });
+  const r = computeStats(
+    [verified, stale, partial, unchecked].map((b) => parse(b.lines)),
+    { home: "/nowhere" },
+  );
 
   it("aggregates totals", () => {
     expect(r.sessions).toBe(4);

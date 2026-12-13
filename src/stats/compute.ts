@@ -70,10 +70,7 @@ export interface StatsOptions {
 }
 
 const effective = (c: ApiCall) =>
-  c.usage.input * WEIGHTS.input +
-  c.usage.cacheWrite * WEIGHTS.cacheWrite +
-  c.usage.cacheRead * WEIGHTS.cacheRead +
-  c.usage.output * WEIGHTS.output;
+  c.usage.input * WEIGHTS.input + c.usage.cacheWrite * WEIGHTS.cacheWrite + c.usage.cacheRead * WEIGHTS.cacheRead + c.usage.output * WEIGHTS.output;
 
 const firstEditIndex = (s: Session) => s.events.findIndex((e) => e.kind === "edit");
 
@@ -82,8 +79,7 @@ function lastIndex<T>(xs: T[], pred: (x: T) => boolean, end = xs.length): number
   return -1;
 }
 
-const isRead = (e: Session["events"][number]) =>
-  e.kind === "read" || (e.kind === "command" && classifyCommand(e.cmd) === "read");
+const isRead = (e: Session["events"][number]) => e.kind === "read" || (e.kind === "command" && classifyCommand(e.cmd) === "read");
 
 const outputTokens = (e: Session["events"][number]) => ("outputTokens" in e ? e.outputTokens : 0);
 
@@ -116,7 +112,8 @@ export function simulateCheckpoint(sessions: Session[], threshold: number, capsu
       const files = "files" in e ? e.files : [];
       for (const f of files) {
         touches.push({ call: e.call, file: f });
-        if (e.kind === "read") (reads.get(e.call) ?? reads.set(e.call, []).get(e.call)!).push({ file: f, tokens: Math.round(e.outputTokens / Math.max(files.length, 1)) });
+        if (e.kind === "read")
+          (reads.get(e.call) ?? reads.set(e.call, []).get(e.call)!).push({ file: f, tokens: Math.round(e.outputTokens / Math.max(files.length, 1)) });
       }
     }
     let cur = base;
@@ -189,7 +186,12 @@ export function computeStats(all: Session[], opts: StatsOptions = {}): StatsRepo
   const editing = sessions.filter((s) => firstEditIndex(s) >= 0);
   const readsBefore = editing.map((s) => s.events.slice(0, firstEditIndex(s)).filter(isRead).length);
   const preEditOut = sum(
-    editing.flatMap((s) => s.events.slice(0, firstEditIndex(s)).filter((e) => e.kind !== "edit").map(outputTokens)),
+    editing.flatMap((s) =>
+      s.events
+        .slice(0, firstEditIndex(s))
+        .filter((e) => e.kind !== "edit")
+        .map(outputTokens),
+    ),
   );
   const allOut = sum(sessions.flatMap((s) => s.events.map(outputTokens)));
 
@@ -218,9 +220,7 @@ export function computeStats(all: Session[], opts: StatsOptions = {}): StatsRepo
   let freshFailed = 0;
   for (const s of editing) {
     const lastEdit = lastIndex(s.events, (e) => isCodeEdit(e));
-    const checks = s.events
-      .map((e, i) => ({ e, i }))
-      .filter(({ e }) => e.kind === "command" && CHECK_CLASSES.has(classifyCommand(e.cmd)));
+    const checks = s.events.map((e, i) => ({ e, i })).filter(({ e }) => e.kind === "command" && CHECK_CLASSES.has(classifyCommand(e.cmd)));
     if (checks.length === 0) noChecks++;
     else {
       const after = checks.filter(({ i }) => i > lastEdit);
@@ -241,9 +241,7 @@ export function computeStats(all: Session[], opts: StatsOptions = {}): StatsRepo
       claims.total++;
       const end = s.turns[ti + 1]?.startEvent ?? s.events.length;
       const lastEdit = lastIndex(s.events, (e) => isCodeEdit(e), end);
-      const runs = s.events
-        .slice(lastEdit + 1, end)
-        .filter((e) => e.kind === "command" && classifyCommand(e.cmd) === "test");
+      const runs = s.events.slice(lastEdit + 1, end).filter((e) => e.kind === "command" && classifyCommand(e.cmd) === "test");
       const full = runs.filter((e) => e.kind === "command" && !isPartialTestRun(e.cmd));
       if (runs.length === 0) claims.noRun++;
       else if (full.some((e) => e.kind === "command" && e.exit === 0)) claims.backed++;

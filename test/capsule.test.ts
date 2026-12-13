@@ -30,14 +30,15 @@ describe("lintCapsule", () => {
 
   it("requires front matter and an Intent section", () => {
     const d = lintCapsule("## Context\n- dep x@1\n");
-    expect(d.map((x) => x.message)).toEqual(
-      expect.arrayContaining([expect.stringContaining("missing front matter"), expect.stringContaining('"## Intent"')]),
-    );
+    expect(d.map((x) => x.message)).toEqual(expect.arrayContaining([expect.stringContaining("missing front matter"), expect.stringContaining('"## Intent"')]));
   });
 
   it("validates front matter against the schema", () => {
     const d = lintCapsule("---\ncapsule: 2\nid: Bad Id\ntask: t\nstatus: done\n---\n## Intent\n- [AC1] x\n");
-    const msgs = d.filter((x) => x.severity === "error").map((x) => x.message).join("\n");
+    const msgs = d
+      .filter((x) => x.severity === "error")
+      .map((x) => x.message)
+      .join("\n");
     expect(msgs).toMatch(/capsule/);
     expect(msgs).toMatch(/id/);
     expect(msgs).toMatch(/status/);

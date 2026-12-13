@@ -26,7 +26,8 @@ const PATTERNS: Array<[CheckClass, RegExp]> = [
   ],
 ];
 
-const NEGATION = /\b(?:not|never|no longer|except|unable|cannot|without running|unverified|if you|once you|after you|to make|to get|make sure|ensure|verify that|check that|should now|will)\b|n't\b/i;
+const NEGATION =
+  /\b(?:not|never|no longer|except|unable|cannot|without running|unverified|if you|once you|after you|to make|to get|make sure|ensure|verify that|check that|should now|will)\b|n't\b/i;
 /** Some failures reported in the same sentence ("41 passed, 1 failed"). */
 const SOME_FAILED = /\b[1-9]\d* (?:tests? )?(?:fail(?:ed|ing|ures?)?|errors?)\b/i;
 

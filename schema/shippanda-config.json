@@ -46,11 +46,7 @@
           "description": "Report everything as a warning; never fail or block."
         },
         "duplicates": {
-          "enum": [
-            "warn",
-            "fail",
-            "off"
-          ],
+          "enum": ["warn", "fail", "off"],
           "description": "How duplicated code is reported. Default: warn."
         },
         "minDuplicateLines": {
@@ -95,10 +91,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "path",
-              "reason"
-            ],
+            "required": ["path", "reason"],
             "properties": {
               "path": {
                 "type": "string",
@@ -106,15 +99,7 @@
                 "description": "Same patterns as ignorePaths."
               },
               "check": {
-                "enum": [
-                  "duplicate",
-                  "secret",
-                  "lint",
-                  "security",
-                  "typecheck",
-                  "format",
-                  "dependency"
-                ]
+                "enum": ["duplicate", "secret", "lint", "security", "typecheck", "format", "dependency"]
               },
               "rule": {
                 "type": "string",

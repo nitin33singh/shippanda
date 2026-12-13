@@ -4,7 +4,7 @@ import { extractClaims, type CheckClaim } from "./claims.js";
 import { type Criterion, outputBlames, runCovers } from "./criteria.js";
 import { CHECK_CLASSES, type CommandClass, hasPipefail, segmentsOf, unwrap } from "./commands.js";
 import { outputSignal } from "./output.js";
-import type { Scripts } from "./project.js";
+import type { Scripts } from "../project/project.js";
 import { eventInRepo, isCodeEdit } from "./repo.js";
 import { CHECK_ORDER, type CheckClass, checkClassesOf, checkCommandCount, isPartialTest } from "./scripts.js";
 
@@ -93,13 +93,17 @@ export function fmtTime(t: number | null, now = Date.now()): string {
   if (t === null) return "?";
   const d = new Date(t);
   const hm = d.toTimeString().slice(0, 8);
-  return d.toDateString() === new Date(now).toDateString()
-    ? hm
-    : `${d.toLocaleString("en-US", { month: "short", day: "numeric" })} ${hm}`;
+  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleString("en-US", { month: "short", day: "numeric" })} ${hm}`;
 }
 
 /** Decides pass/fail/unknown for one command, without trusting exit codes the check doesn't own. */
-export function runResult(cmd: string, exit: number | null, output: string, scripts: Scripts, checks: number): {
+export function runResult(
+  cmd: string,
+  exit: number | null,
+  output: string,
+  scripts: Scripts,
+  checks: number,
+): {
   result: RunResult;
   note: string | null;
 } {
@@ -155,10 +159,8 @@ export function verify(input: VerifyInput): VerifyReport {
     const { result, note } = runResult(e.cmd, e.exit, e.outputTail, scripts, checkCommandCount(e.cmd, scripts));
     runs.push({ idx, checks, run: { cmd: e.cmd, t, result, note, partial: checks.has("test") && isPartialTest(e.cmd, scripts) }, tail: e.outputTail });
   });
-  const delegatedAfter = (idx: number) =>
-    wtc === null && events.some(({ e }, i) => i > idx && e.kind === "tool" && DELEGATING_TOOLS.has(e.name));
-  const fresh = (r: { idx: number; run: CheckRun }) =>
-    r.idx > lastEditIdx && (wtc === null || r.run.t === null || r.run.t + SKEW_MS >= wtc);
+  const delegatedAfter = (idx: number) => wtc === null && events.some(({ e }, i) => i > idx && e.kind === "tool" && DELEGATING_TOOLS.has(e.name));
+  const fresh = (r: { idx: number; run: CheckRun }) => r.idx > lastEditIdx && (wtc === null || r.run.t === null || r.run.t + SKEW_MS >= wtc);
 
   const checks: CheckVerdict[] = CHECK_ORDER.map((check) => {
     const all = runs.filter((r) => r.checks.has(check));
@@ -189,19 +191,15 @@ export function verify(input: VerifyInput): VerifyReport {
 
   // Claims come from the session with the latest activity in this repo.
   const lastActivity = (s: Session) => {
-    const evs = s.events.filter(
-      (e) => inRepo(e) && (isCodeEdit(e, root, input.ignored) || (e.kind === "command" && checkClassesOf(e.cmd, scripts).size > 0)),
-    );
+    const evs = s.events.filter((e) => inRepo(e) && (isCodeEdit(e, root, input.ignored) || (e.kind === "command" && checkClassesOf(e.cmd, scripts).size > 0)));
     return ms(evs[evs.length - 1]?.t ?? null) ?? 0;
   };
   const last = sessions.reduce<Session | undefined>((a, s) => (!a || lastActivity(s) >= lastActivity(a) ? s : a), undefined);
   const claimSource = input.claimText ?? last?.turns[last.turns.length - 1]?.finalText ?? null;
   const here = root ? root.split("/").pop()!.toLowerCase() : null;
   const others = (input.otherRepos ?? []).map((n) => n.toLowerCase()).filter((n) => n.length >= 3 && n !== here);
-  const mentions = (text: string, name: string) =>
-    new RegExp(`(?:^|[^\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^\\w-])`, "i").test(text);
-  const aboutOtherRepo = (text: string) =>
-    others.some((n) => mentions(text, n)) && !(here && mentions(text, here));
+  const mentions = (text: string, name: string) => new RegExp(`(?:^|[^\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^\\w-])`, "i").test(text);
+  const aboutOtherRepo = (text: string) => others.some((n) => mentions(text, n)) && !(here && mentions(text, here));
   const claims: ClaimVerdict[] = extractClaims(claimSource ?? "", aboutOtherRepo).map((claim) => {
     const v = byCheck.get(claim.check)!;
     switch (v.state) {
@@ -256,7 +254,8 @@ export function verify(input: VerifyInput): VerifyReport {
         ? v("contradicted", `its test (${where}) failed at ${fmtTime(pick.run.t)}`)
         : v("unverified", `the test run at ${fmtTime(pick.run.t)} failed; can't tell whether ${criterion.id}'s test (${where}) passed`);
     }
-    if (pick.run.result === "unknown") return v("unverified", `its test (${where}) ran ${fmtTime(pick.run.t)}; result unknown: ${pick.run.note ?? "no exit code"}`);
+    if (pick.run.result === "unknown")
+      return v("unverified", `its test (${where}) ran ${fmtTime(pick.run.t)}; result unknown: ${pick.run.note ?? "no exit code"}`);
     if (delegatedAfter(pick.idx)) return v("unverified", `its test (${where}) passed at ${fmtTime(pick.run.t)}, but a subagent ran after it`);
     return v("verified", `its test (${where}) passed at ${fmtTime(pick.run.t)}${pick.run.partial ? " (targeted run)" : ""}, after the last change`);
   });

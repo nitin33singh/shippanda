@@ -8,7 +8,7 @@ const short = (s: string, n: number) => {
   const one = s.replace(/\s+/g, " ").trim();
   return one.length > n ? `${one.slice(0, n - 1)}…` : one;
 };
-const rel = (f: string, cwd: string | null) => (cwd && f.startsWith(cwd + "/") ? f.slice(cwd.length + 1) : f);
+const rel = (f: string, cwd: string | null) => (cwd && f.startsWith(`${cwd}/`) ? f.slice(cwd.length + 1) : f);
 
 /** Edits vs. checks in order: shows whether checks ran after the last edit. */
 export function renderTimeline(s: Session, opts: { all?: boolean } = {}): string {
@@ -41,5 +41,5 @@ export function renderTimeline(s: Session, opts: { all?: boolean } = {}): string
   if (s.events.length === 0) out.push("(no tool activity)");
   if (hidden) out.push("", `${hidden} reads/other commands hidden; use --all to show them.`);
   out.push("", "Columns: time · context tokens carried at that point · event");
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }

@@ -31,7 +31,7 @@ interface EventBase {
 
 export type Event =
   /** `via: "shell"` = a write detected in a shell command; files may be unknown. */
-  | (EventBase & { kind: "edit"; files: string[]; via: "tool" | "shell"; /** The shell command, for shell edits. */ cmd?: string })
+  | (EventBase & { kind: "edit"; files: string[]; via: "tool" | "shell" /** The shell command, for shell edits. */; cmd?: string })
   | (EventBase & { kind: "read"; files: string[]; outputTokens: number })
   | (EventBase & {
       kind: "command";

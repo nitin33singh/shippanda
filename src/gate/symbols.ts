@@ -13,7 +13,8 @@ const DECLS: RegExp[] = [
   /^\s*(?!(?:if|elseif|for|foreach|while|switch|catch|return|else|do|try|with|function|using|lock|synchronized|unless|until|match|when|fixed|checked)\b)([A-Za-z_$][\w$]*)\s*\([^;{}()]*\)\s*(?::\s*[^={;]+)?\{\s*$/,
 ];
 
-const CLASS = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|final\s+|public\s+|sealed\s+|data\s+|pub\s+)*(?:class|interface|trait|struct|enum|type|module|object)\s+([A-Za-z_$][\w$]*)/;
+const CLASS =
+  /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|final\s+|public\s+|sealed\s+|data\s+|pub\s+)*(?:class|interface|trait|struct|enum|type|module|object)\s+([A-Za-z_$][\w$]*)/;
 
 /** The function or method declared on this line, if any. */
 export function declarationAt(line: string): string | null {

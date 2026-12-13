@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathMatcher, type GateConfig } from "../verify/config.js";
+import { pathMatcher, type GateConfig } from "../project/config.js";
 import { changedRanges, type Ranges } from "./changes.js";
 import { findDuplicates } from "./duplicates.js";
 import { isIndexable, isTestPath, lookupTable, updateIndex } from "./repoIndex.js";
@@ -143,9 +143,7 @@ export async function runGate(opts: GateOptions): Promise<GateResult> {
   // The project's own tools.
   const toolsRun: string[] = [];
   if (!opts.noTools) {
-    const jobs = ADAPTERS.filter(
-      (a) => !disabled.has(a.name.split(" ")[0]!.toLowerCase()) && !(a.slow && opts.fast && !cfg.typecheckOnEdit),
-    ).flatMap((a) => {
+    const jobs = ADAPTERS.filter((a) => !disabled.has(a.name.split(" ")[0]!.toLowerCase()) && !(a.slow && opts.fast && !cfg.typecheckOnEdit)).flatMap((a) => {
       const subset = a.files(files).filter((f) => (ranges.get(f) ?? []).length > 0);
       if (subset.length === 0) return [];
       const bin = a.detect(root);

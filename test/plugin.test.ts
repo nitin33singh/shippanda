@@ -33,3 +33,12 @@ describe("Claude Code plugin", () => {
     expect(text).toContain("shippanda prove");
   });
 });
+
+describe("init --skill", () => {
+  it("finds the bundled skill and names it for a project's own skills folder", async () => {
+    const { skillText } = await import("../src/commands/init.js");
+    const text = skillText();
+    expect(text).toMatch(/^name: shippanda$/m);
+    expect(text).toContain("shippanda verify");
+  });
+});

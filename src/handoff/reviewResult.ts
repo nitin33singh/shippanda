@@ -41,7 +41,9 @@ export function parseReview(text: string): ReviewFinding[] {
       severity: SEVERITY[m[1]!.toLowerCase()]!,
       file: loc ? loc[1]! : null,
       line: loc?.[2] ? Number(loc[2]) : null,
-      message: redact(loc ? loc[3]! : rest).replace(/\s+/g, " ").slice(0, 300),
+      message: redact(loc ? loc[3]! : rest)
+        .replace(/\s+/g, " ")
+        .slice(0, 300),
     });
   }
   return out;
@@ -89,7 +91,15 @@ export function runReviewer(command: string, brief: string, cwd: string, echo: b
 
 /** Same, blocking, for hooks; gives up after `timeoutMs`. */
 export function runReviewerSync(command: string, brief: string, cwd: string, timeoutMs: number): { code: number | null; output: string } {
-  const r = spawnSync(command, { shell: true, cwd, input: brief, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"] });
+  const r = spawnSync(command, {
+    shell: true,
+    cwd,
+    input: brief,
+    encoding: "utf8",
+    timeout: timeoutMs,
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
   return { code: r.status, output: r.stdout ?? "" };
 }
 

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ciCommands, jenkinsCommands } from "../src/verify/ci.js";
 import { isPartialTestRun } from "../src/verify/commands.js";
-import { parseConfig, pathMatcher } from "../src/verify/config.js";
+import { parseConfig, pathMatcher } from "../src/project/config.js";
 import { outputSignal } from "../src/verify/output.js";
-import { readScripts } from "../src/verify/project.js";
+import { readScripts } from "../src/project/project.js";
 import { checkClassesOf, isPartialTest } from "../src/verify/scripts.js";
 import { parseJustfile, parseMakefile, parsePyprojectTasks, parseTaskfile } from "../src/verify/tasks.js";
 
@@ -130,13 +130,15 @@ describe("task files", () => {
   });
 
   it("parses justfiles", () => {
-    const j = parseJustfile("set shell := [\"bash\", \"-c\"]\n\ntest *args:\n    cargo test {{args}}\n\nci: lint test\n    @echo ok\n\nlint:\n    cargo clippy\n");
+    const j = parseJustfile('set shell := ["bash", "-c"]\n\ntest *args:\n    cargo test {{args}}\n\nci: lint test\n    @echo ok\n\nlint:\n    cargo clippy\n');
     expect(j.test).toBe("cargo test {{args}}");
     expect(classes("just ci", { "just:ci": j.ci!, "just:test": j.test!, "just:lint": j.lint! })).toBe("lint+test");
   });
 
   it("parses Taskfiles", () => {
-    const t = parseTaskfile("version: '3'\ntasks:\n  test:\n    cmds:\n      - go test ./...\n  ci:\n    deps: [lint]\n    cmds:\n      - task: test\n  lint: golangci-lint run\n");
+    const t = parseTaskfile(
+      "version: '3'\ntasks:\n  test:\n    cmds:\n      - go test ./...\n  ci:\n    deps: [lint]\n    cmds:\n      - task: test\n  lint: golangci-lint run\n",
+    );
     expect(classes("task ci", { "task:ci": t.ci!, "task:test": t.test!, "task:lint": t.lint! })).toBe("lint+test");
   });
 
@@ -223,7 +225,8 @@ describe("CI systems", () => {
 
   it("reads CircleCI, Bitbucket and Azure", () => {
     const root = repo({
-      ".circleci/config.yml": "jobs:\n  build:\n    steps:\n      - checkout\n      - run: go test ./...\n      - run:\n          name: lint\n          command: golangci-lint run\n",
+      ".circleci/config.yml":
+        "jobs:\n  build:\n    steps:\n      - checkout\n      - run: go test ./...\n      - run:\n          name: lint\n          command: golangci-lint run\n",
       "bitbucket-pipelines.yml": "pipelines:\n  default:\n    - step:\n        script:\n          - mvn -B verify\n",
       "azure-pipelines.yml": "steps:\n  - script: dotnet test\n  - bash: dotnet build\n",
     });

@@ -29,8 +29,7 @@ const KEYWORDS = new Set(
   ).split(" "),
 );
 
-const TOKEN_RX =
-  /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(\d[\w.]*)|([A-Za-z_$À-￿][\w$À-￿]*)|(\S)/g;
+const TOKEN_RX = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(\d[\w.]*)|([A-Za-z_$À-￿][\w$À-￿]*)|(\S)/g;
 
 /** Removes comments while keeping line breaks, so line numbers stay right. */
 export function stripComments(text: string, path = ""): string {

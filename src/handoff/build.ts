@@ -7,7 +7,7 @@ import { type GateResult, runGate } from "../gate/gate.js";
 import { findCapsule } from "../memory/capsuleFile.js";
 import type { Session } from "../session/types.js";
 import type { VerifyReport } from "../verify/engine.js";
-import type { ProjectInfo } from "../verify/project.js";
+import type { ProjectInfo } from "../project/project.js";
 import { verifyProject } from "../verify/sessions.js";
 import { type CapsuleInfo, drift, readCapsuleInfo, renderReceipt } from "./receipt.js";
 import { diffState, type StoredReview, storedReview } from "./reviewResult.js";

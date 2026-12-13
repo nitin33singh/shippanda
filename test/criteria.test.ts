@@ -30,7 +30,11 @@ function capsuleText(lines: string[]): string {
   return replaceSection(newCapsule({ id: "t", task: "t", branch: "b", base: null }), "Intent", ["Goal: x.", ...lines]);
 }
 
-const AC1: Criterion = { id: "AC1", text: "5 failures → 429", tests: [{ file: "test/login.test.ts", line: 1, text: 'it("AC1: blocks after 5 failures", () => {});' }] };
+const AC1: Criterion = {
+  id: "AC1",
+  text: "5 failures → 429",
+  tests: [{ file: "test/login.test.ts", line: 1, text: 'it("AC1: blocks after 5 failures", () => {});' }],
+};
 
 describe("linking criteria to tests", () => {
   it("links by criterion id, test-name hint and file hint; AC1 doesn't match AC10", () => {
@@ -93,11 +97,17 @@ describe("verifying criteria", () => {
     const stale = verify({ sessions: [parse(b.lines)], scripts, criteria: [AC1] }).criteria[0]!;
     expect(stale).toMatchObject({ status: "unverified", detail: expect.stringContaining("before the last code change") });
     expect(run(() => {}).detail).toContain("didn't run");
-    expect(run((b) => b.bash("npm test"), [{ id: "AC4", text: "email", tests: [] }]).detail).toContain('no test mentions AC4; name one after it, e.g. it("AC4: …")');
+    expect(run((b) => b.bash("npm test"), [{ id: "AC4", text: "email", tests: [] }]).detail).toContain(
+      'no test mentions AC4; name one after it, e.g. it("AC4: …")',
+    );
   });
 
   it("feeds evidence lines, the summary and the Stop hook", () => {
-    const b = session().prompt("x").call(1000).tool("Edit", { file_path: "src/a.ts" }).bash("npm test", { exit: 1, text: "FAIL > AC1: blocks after 5 failures" });
+    const b = session()
+      .prompt("x")
+      .call(1000)
+      .tool("Edit", { file_path: "src/a.ts" })
+      .bash("npm test", { exit: 1, text: "FAIL > AC1: blocks after 5 failures" });
     const r = verify({ sessions: [parse(b.lines)], scripts, criteria: [AC1] });
     expect(r.summary.contradicted).toBe(1);
     expect(evidenceLines(r)[0]).toMatch(/^- AC1 ❌ its test \(test\/login\.test\.ts:1\) failed at/);

@@ -6,15 +6,7 @@ import { shellEvents, tokensOf } from "./shared.js";
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS"]);
-const NON_PROMPT_PREFIXES = [
-  "<command-",
-  "<local-command",
-  "<system-reminder",
-  "<task-notification",
-  "<bash-",
-  "[Request interrupted",
-  "Caveat:",
-];
+const NON_PROMPT_PREFIXES = ["<command-", "<local-command", "<system-reminder", "<task-notification", "<bash-", "[Request interrupted", "Caveat:"];
 
 export function defaultClaudeDir(): string {
   return join(homedir(), ".claude", "projects");
@@ -49,14 +41,10 @@ export async function readClaudeSession(path: string): Promise<Session | null> {
 
 type Json = Record<string, any>;
 
-
 function contentChars(c: unknown): number {
   if (typeof c === "string") return c.length;
   if (Array.isArray(c)) {
-    return c.reduce(
-      (n: number, x: any) => n + (typeof x?.text === "string" ? x.text.length : JSON.stringify(x ?? "").length),
-      0,
-    );
+    return c.reduce((n: number, x: any) => n + (typeof x?.text === "string" ? x.text.length : JSON.stringify(x ?? "").length), 0);
   }
   return c == null ? 0 : JSON.stringify(c).length;
 }
@@ -73,7 +61,10 @@ function realPrompt(d: Json): string | null {
   let c = d.message?.content;
   if (Array.isArray(c)) {
     if (c.some((x: any) => x?.type === "tool_result")) return null;
-    c = c.filter((x: any) => x?.type === "text").map((x: any) => x.text ?? "").join(" ");
+    c = c
+      .filter((x: any) => x?.type === "text")
+      .map((x: any) => x.text ?? "")
+      .join(" ");
   }
   if (typeof c !== "string") return null;
   const s = c.trim();

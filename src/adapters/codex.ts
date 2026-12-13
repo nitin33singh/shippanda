@@ -4,6 +4,7 @@
  * {timestamp, type, payload}; older files have the payload at the top level.
  * The reader is tolerant: unknown lines are skipped, never fatal.
  */
+import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -19,7 +20,7 @@ export function defaultCodexDir(): string {
 export async function listCodexSessionFiles(root = defaultCodexDir()): Promise<string[]> {
   const out: string[] = [];
   const walk = async (dir: string, depth: number) => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
@@ -181,7 +182,8 @@ export function parseCodexSession(lines: Iterable<string>, path = "<memory>"): S
         const name: string = p.name ?? "shell";
         const workdir = typeof args?.workdir === "string" ? args.workdir : typeof args?.working_directory === "string" ? args.working_directory : cwd;
         if (name === "apply_patch") {
-          const body = typeof p.input === "string" ? p.input : typeof args?.input === "string" ? args.input : typeof p.arguments === "string" ? p.arguments : "";
+          const body =
+            typeof p.input === "string" ? p.input : typeof args?.input === "string" ? args.input : typeof p.arguments === "string" ? p.arguments : "";
           pending.set(callId, { patch: patchFiles(body).map((f) => abs(f, workdir)), cwd: workdir, t });
         } else {
           const cmd = commandLine(args?.command ?? args?.cmd);

@@ -28,29 +28,17 @@ export function renderStats(r: StatsReport): string {
     row("Uncached input", pct(r.costShare.input)),
     "",
     "CONTEXT CARRIED PER CALL",
-    row(
-      "Baseline (first call: system, tools, rules)",
-      `${fmtTokens(r.context.baselineMedian)} tokens · ${pct(r.context.baselineShare)} of all context`,
-    ),
-    row(
-      "Context per call",
-      `median ${fmtTokens(r.context.perCallMedian)} · p90 ${fmtTokens(r.context.perCallP90)} · max ${fmtTokens(r.context.perCallMax)}`,
-    ),
+    row("Baseline (first call: system, tools, rules)", `${fmtTokens(r.context.baselineMedian)} tokens · ${pct(r.context.baselineShare)} of all context`),
+    row("Context per call", `median ${fmtTokens(r.context.perCallMedian)} · p90 ${fmtTokens(r.context.perCallP90)} · max ${fmtTokens(r.context.perCallMax)}`),
     row("Calls per session", `median ${r.context.callsPerSessionMedian} · p90 ${r.context.callsPerSessionP90}`),
     "",
     "CHECKPOINT & RESTART (replay estimate: counts the save, re-reads and a cold cache)",
     ...r.checkpoint.map((c) =>
-      row(
-        `Restart at ${fmtTokens(c.threshold)}`,
-        `${signed(c.savedShare)} context tokens · ${signed(c.costSavedShare)} cost · ${c.restarts} restarts`,
-      ),
+      row(`Restart at ${fmtTokens(c.threshold)}`, `${signed(c.savedShare)} context tokens · ${signed(c.costSavedShare)} cost · ${c.restarts} restarts`),
     ),
     "",
     "RE-RAMP ACROSS SESSIONS",
-    row(
-      "Tasks (project + branch) with >1 session",
-      `${r.reRamp.multiSessionTasks} of ${r.reRamp.tasks} · ${r.reRamp.followUpSessions} follow-up sessions`,
-    ),
+    row("Tasks (project + branch) with >1 session", `${r.reRamp.multiSessionTasks} of ${r.reRamp.tasks} · ${r.reRamp.followUpSessions} follow-up sessions`),
     row(
       "Spend before first edit (follow-ups)",
       `median ${usd(r.reRamp.followUpSpendBeforeFirstEditMedianUSD)} · total ${usd(r.reRamp.followUpSpendBeforeFirstEditTotalUSD)}`,
@@ -74,5 +62,5 @@ export function renderStats(r: StatsReport): string {
     "",
     "Estimates from local logs with heuristic detection. Nothing left your machine.",
   );
-  return out.join("\n") + "\n";
+  return `${out.join("\n")}\n`;
 }

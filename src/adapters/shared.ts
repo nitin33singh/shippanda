@@ -11,7 +11,16 @@ export const tokensOf = (chars: number) => Math.round(chars / 4);
  */
 export function shellEvents(o: { t: string | null; cwd: string | null; call: number; cmd: string; exit: number | null; output: string }): Event[] {
   const outputTokens = tokensOf(o.output.length);
-  const command: Event = { kind: "command", t: o.t, cwd: o.cwd, call: o.call, cmd: o.cmd, exit: o.exit, outputTokens, outputTail: o.output.slice(-OUTPUT_TAIL_CHARS) };
+  const command: Event = {
+    kind: "command",
+    t: o.t,
+    cwd: o.cwd,
+    call: o.call,
+    cmd: o.cmd,
+    exit: o.exit,
+    outputTokens,
+    outputTail: o.output.slice(-OUTPUT_TAIL_CHARS),
+  };
   const classes = analyzeCommand(o.cmd);
   const lastWrite = classes.lastIndexOf("write");
   if (lastWrite < 0) return [command];

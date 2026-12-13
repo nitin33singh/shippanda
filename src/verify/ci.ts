@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { Scripts } from "./project.js";
+import type { Scripts } from "../project/project.js";
 import { type CheckClass, checkClassesOf } from "./scripts.js";
 
 export interface CiCommand {
@@ -81,7 +81,10 @@ function yamlFiles(root: string): string[] {
   const out: string[] = [];
   for (const d of CI_DIRS) {
     try {
-      for (const f of readdirSync(join(root, d)).filter((f) => /\.ya?ml$/.test(f)).sort()) out.push(join(d, f));
+      for (const f of readdirSync(join(root, d))
+        .filter((f) => /\.ya?ml$/.test(f))
+        .sort())
+        out.push(join(d, f));
     } catch {
       /* no such dir */
     }

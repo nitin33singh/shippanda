@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHECK_ORDER, type CheckClass } from "./scripts.js";
+import { CHECK_ORDER, type CheckClass } from "../verify/scripts.js";
 
 export const CONFIG_FILE = ".shippanda.json";
 
@@ -74,7 +74,15 @@ function section(raw: any, name: string, keys: string[], errors: string[]): Reco
 }
 
 /** Copies `key` into `out` when `ok` accepts it; otherwise reports `must`. */
-function take<T extends object>(raw: Record<string, any>, out: T, key: keyof T & string, where: string, ok: (v: any) => boolean, must: string, errors: string[]) {
+function take<T extends object>(
+  raw: Record<string, any>,
+  out: T,
+  key: keyof T & string,
+  where: string,
+  ok: (v: any) => boolean,
+  must: string,
+  errors: string[],
+) {
   if (raw[key] === undefined) return;
   if (ok(raw[key])) (out as any)[key] = raw[key];
   else errors.push(`${where}.${key} must be ${must}`);
@@ -103,11 +111,29 @@ function parseMemory(raw: any, errors: string[]): MemoryConfig {
 
 const GATE_CHECKS = ["duplicate", "secret", "lint", "security", "typecheck", "format", "dependency"];
 const GATE_DISABLE = [
-  "duplicates", "secrets", "eslint", "ruff", "shellcheck", "php", "gitleaks", "semgrep", "tsc", "mypy", "phpstan", "prettier", "golangci-lint", "clippy",
+  "duplicates",
+  "secrets",
+  "eslint",
+  "ruff",
+  "shellcheck",
+  "php",
+  "gitleaks",
+  "semgrep",
+  "tsc",
+  "mypy",
+  "phpstan",
+  "prettier",
+  "golangci-lint",
+  "clippy",
 ];
 
 function parseGate(raw: any, errors: string[]): GateConfig {
-  const g = section(raw, "gate", ["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "typecheckOnEdit", "disable", "ignore"], errors);
+  const g = section(
+    raw,
+    "gate",
+    ["warnOnly", "duplicates", "minDuplicateLines", "minDuplicateTokens", "duplicatesInTests", "typecheckOnEdit", "disable", "ignore"],
+    errors,
+  );
   const out: GateConfig = {};
   if (!g) return out;
   raw = g;
@@ -115,7 +141,8 @@ function parseGate(raw: any, errors: string[]): GateConfig {
   take(g, out, "duplicatesInTests", "gate", isBool, "true or false", errors);
   take(g, out, "typecheckOnEdit", "gate", isBool, "true or false", errors);
   take(g, out, "duplicates", "gate", (v) => ["warn", "fail", "off"].includes(v), '"warn", "fail" or "off"', errors);
-  for (const k of ["minDuplicateLines", "minDuplicateTokens"] as const) take(g, out, k, "gate", (v) => Number.isInteger(v) && v > 0, "a positive whole number", errors);
+  for (const k of ["minDuplicateLines", "minDuplicateTokens"] as const)
+    take(g, out, k, "gate", (v) => Number.isInteger(v) && v > 0, "a positive whole number", errors);
   if (raw.disable !== undefined) {
     const list = strings(raw.disable, "gate.disable", errors);
     for (const d of list) if (!GATE_DISABLE.includes(d)) errors.push(`gate.disable: unknown "${d}" (use ${GATE_DISABLE.join(", ")})`);
@@ -222,6 +249,7 @@ export function pathMatcher(patterns: string[]): (path: string) => boolean {
       .replace(/\*\*/g, "\u0000")
       .replace(/\*/g, "[^/]*")
       .replace(/\?/g, "[^/]")
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: \u0000 is a placeholder for ** that a glob can never contain
       .replace(/\u0000/g, ".*");
     const anchoredStart = p.includes("/") && !p.endsWith("/") ? "^" : "(?:^|/)";
     return new RegExp(`${anchoredStart}${body}${dir ? "/" : "$"}`);

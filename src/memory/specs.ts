@@ -46,7 +46,11 @@ const dirs = (p: string) => {
     return [];
   }
 };
-const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w));
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 1 && !/^\d+$/.test(w));
 
 /** Picks the folder for this branch: exact match, then shared words; a lone folder wins by default. */
 function pickFolder(names: string[], branch: string | null): string | null {
@@ -101,7 +105,11 @@ function findSpecKit(root: string, branch: string | null): Spec | null {
     if (names.length === 0) continue;
     // A spec names its branch in a "**Feature Branch**: `…`" line: trust that first.
     const byBranch = branch
-      ? names.find((d) => new RegExp(`\\*\\*Feature Branch\\*\\*:\\s*\`?${branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\`?\\s*$`, "m").test(read(join(root, base, d, "spec.md"))))
+      ? names.find((d) =>
+          new RegExp(`\\*\\*Feature Branch\\*\\*:\\s*\`?${branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\`?\\s*$`, "m").test(
+            read(join(root, base, d, "spec.md")),
+          ),
+        )
       : undefined;
     const name = byBranch ?? pickFolder(names, branch);
     if (!name) continue;
@@ -121,7 +129,8 @@ export function parseOpenSpec(texts: string[]): SpecCriterion[] {
     let s = 0;
     let scenario: { name: string; parts: string[] } | null = null;
     const flush = () => {
-      if (requirement && scenario) out.push({ id: `R${r}.S${s}`, text: clean(`${requirement}: ${scenario.name}${scenario.parts.length ? ` (${scenario.parts.join("; ")})` : ""}`) });
+      if (requirement && scenario)
+        out.push({ id: `R${r}.S${s}`, text: clean(`${requirement}: ${scenario.name}${scenario.parts.length ? ` (${scenario.parts.join("; ")})` : ""}`) });
       scenario = null;
     };
     for (const raw of text.split("\n")) {

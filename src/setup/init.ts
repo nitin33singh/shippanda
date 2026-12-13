@@ -62,7 +62,10 @@ interface Settings {
  * settings. Keeps everything else, never adds a hook twice, and leaves a
  * window the user already set alone.
  */
-export function mergeSettings(current: Settings, add: { env: Record<string, string>; hooks: Record<string, HookEntry[]> }): { settings: Settings; added: string[] } {
+export function mergeSettings(
+  current: Settings,
+  add: { env: Record<string, string>; hooks: Record<string, HookEntry[]> },
+): { settings: Settings; added: string[] } {
   const settings: Settings = { ...current, env: { ...(current.env ?? {}) }, hooks: { ...(current.hooks ?? {}) } };
   const added: string[] = [];
   for (const [k, v] of Object.entries(add.env)) {
