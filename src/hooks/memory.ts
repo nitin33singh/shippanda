@@ -22,6 +22,28 @@ import { expand } from "../verify/repo.js";
 import { verifyProject } from "../verify/sessions.js";
 
 export const DEFAULT_CHECKPOINT_TOKENS = 150_000;
+
+/**
+ * The auto-compact window that makes Claude Code restart lean by itself: a
+ * little above the checkpoint, so the agent saves the task first and the
+ * compaction (which ShipPanda keeps tiny) follows. Claude Code's minimum is 100k.
+ */
+export function autoCompactWindow(checkpointTokens = DEFAULT_CHECKPOINT_TOKENS): number {
+  return Math.max(100_000, Math.ceil((checkpointTokens * 1.2) / 10_000) * 10_000);
+}
+
+/** Whether Claude Code was set up to compact (and so restart lean) on its own. */
+export const autoRestartOn = () => Number(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) >= 100_000;
+
+/** Instructions for the compaction summary: the capsule carries the task, so the summary only bridges the gap. */
+export function compactInstructions(path: string): string {
+  return [
+    `The task, acceptance criteria, next steps and decisions are saved in ${path}, which is loaded again right after this compaction.`,
+    "So keep this summary very short, under about 150 words, and don't repeat what the capsule holds.",
+    "Include only what it can't: the exact step in progress, any error still unresolved (one line, no pasted output), and files open mid-edit.",
+    "Don't include the task description, file contents, code, command output or the conversation history.",
+  ].join(" ");
+}
 /** Ask or remind again only after the context grew this much more. */
 const STEP = 50_000;
 
@@ -31,6 +53,10 @@ export interface HookInput {
   cwd?: string;
   source?: string;
   stop_hook_active?: boolean;
+  /** PreCompact: "manual" (/compact) or "auto". */
+  trigger?: string;
+  /** PreCompact: what the user typed after /compact, if anything. */
+  custom_instructions?: string | null;
 }
 
 export type MemoryOutput =
@@ -126,7 +152,9 @@ export async function checkpointOnStop(input: HookInput, session: Session, proje
     systemMessage:
       `🐼 ShipPanda saved this task to ${path}. This session sends ${k(context)} tokens of context with every call; ` +
       `the capsule is about ${loaded && loaded.tokens < 1000 ? loaded.tokens : k(loaded?.tokens ?? 1000)} tokens. ` +
-      "Type /clear to continue lean: the capsule reloads automatically.",
+      (autoRestartOn()
+        ? "The session will restart lean on its own at the next compaction, from the capsule. You don't need to do anything (or type /clear to do it now)."
+        : "Type /clear to continue lean: the capsule reloads automatically. (To make this automatic, see `shippanda hook config`.)"),
   };
 }
 
@@ -156,13 +184,22 @@ async function quickGateEvidence(project: ProjectInfo): Promise<string[]> {
   }
 }
 
-export async function runPreCompactHook(input: HookInput): Promise<null> {
+/**
+ * PreCompact: refreshes the capsule's facts, and returns instructions for the
+ * compaction summary (Claude Code uses the hook's plain output for that), so
+ * the compacted session is the capsule plus a few lines, not a long summary.
+ */
+export async function runPreCompactHook(input: HookInput): Promise<string | null> {
   if (!input.transcript_path) return null;
   const session = await readClaudeSession(input.transcript_path);
   if (!session) return null;
   const project = projectInfo(input.cwd ?? session.cwd ?? process.cwd());
   if (project.config.memory.enabled === false) return null;
   const path = findCapsule(project.root, project.branch);
-  if (path) saveCapsule(project, path, [session], verifyProject([session], project), await quickGateEvidence(project));
-  return null;
+  if (!path) return null;
+  saveCapsule(project, path, [session], verifyProject([session], project), await quickGateEvidence(project));
+  // A user's own /compact instructions win.
+  if (input.trigger === "manual" && input.custom_instructions) return null;
+  const loaded = loadCapsule(project.root, path);
+  return loaded && !isUnfilled(readFileSync(join(project.root, path), "utf8")) ? compactInstructions(path) : null;
 }

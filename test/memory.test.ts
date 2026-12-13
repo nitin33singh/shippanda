@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseCodexSession, patchFiles } from "../src/adapters/codex.js";
 import { lintCapsule } from "../src/format/lint.js";
-import { runSessionStartHook } from "../src/hooks/memory.js";
+import { autoCompactWindow, compactInstructions, runPreCompactHook, runSessionStartHook } from "../src/hooks/memory.js";
 import { runStopHook } from "../src/hooks/stop.js";
 import { branchSlug, findCapsule, newCapsule, replaceSection, sectionLines } from "../src/memory/capsuleFile.js";
 import { loadCapsule } from "../src/memory/load.js";
@@ -123,6 +123,36 @@ describe("checkpoint and restart", () => {
     );
     const second = await runStopHook({ transcript_path: t2, cwd: root, session_id: "big2" });
     expect(second).toMatchObject({ systemMessage: expect.stringContaining("/clear") });
+  });
+
+  it("restarts on its own when Claude Code's auto-compact window is set", async () => {
+    const root = repo();
+    const path = join(root, ".capsule/feat-rate-limit.capsule.md");
+    const t1 = transcript(root, (b) => b.prompt("add rate limiting").call(160_000).tool("Edit", { file_path: join(root, "src/limit.ts") }).call(161_000, { text: "Working." }));
+    await runStopHook({ transcript_path: t1, cwd: root, session_id: "auto" });
+    writeFileSync(path, replaceSection(readFileSync(path, "utf8"), "Intent", ["Goal: limit failed logins.", "- [AC1] 5 failures per IP → 429"]));
+    const t2 = transcript(root, (b) => b.prompt("add rate limiting").call(162_000).tool("Edit", { file_path: path }).call(163_000, { text: "Saved." }));
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = "180000";
+    try {
+      const out = await runStopHook({ transcript_path: t2, cwd: root, session_id: "auto2" });
+      expect((out as { systemMessage: string }).systemMessage).toMatch(/restart lean on its own/);
+    } finally {
+      delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    }
+
+    // Before compaction: the capsule is refreshed and the summary is told to stay tiny.
+    const instructions = await runPreCompactHook({ transcript_path: t2, cwd: root, trigger: "auto" });
+    expect(instructions).toBe(compactInstructions(".capsule/feat-rate-limit.capsule.md"));
+    // A user's own /compact instructions win.
+    expect(await runPreCompactHook({ transcript_path: t2, cwd: root, trigger: "manual", custom_instructions: "focus on the tests" })).toBeNull();
+    // After compaction, the capsule comes back.
+    expect(runSessionStartHook({ cwd: root, source: "compact" })).toMatchObject({ hookSpecificOutput: { additionalContext: expect.stringContaining("limit failed logins") } });
+  });
+
+  it("sets the auto-compact window a little above the checkpoint, never below Claude Code's minimum", () => {
+    expect(autoCompactWindow()).toBe(180_000);
+    expect(autoCompactWindow(60_000)).toBe(100_000);
+    expect(autoCompactWindow(300_000)).toBe(360_000);
   });
 
   it("reloads the capsule at session start, compact and marked when files changed", () => {

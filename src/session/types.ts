@@ -4,7 +4,8 @@
  * inside the adapters.
  */
 
-export type Agent = "claude-code" | "codex";
+/** "shippanda" = checks ShipPanda ran itself (verify --rerun), never an agent's work. */
+export type Agent = "claude-code" | "codex" | "shippanda";
 
 export interface Usage {
   input: number;

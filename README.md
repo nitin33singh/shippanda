@@ -41,7 +41,7 @@ Coding agents are fast, but they forget, repeat themselves and say "done" too ea
 |:---:|---|
 | 🧠<br>**Super intelligent** | Before writing anything, the agent is pointed to the functions and libraries you **already have**. Your spec's acceptance criteria (Spec Kit, OpenSpec, Kiro or your own) travel with the task, and a **fresh reviewer** judges the result from the diff, not from the agent's own story. |
 | ✅<br>**Quality code** | Every "tests pass" is checked against what **really ran after the last edit**. Copied code, leaked keys, lint and type errors go straight back to the agent while they're cheap to fix, and a **merge gate** holds the pull request until it's proven. |
-| 💸<br>**Fewer tokens, less money** | Every call re-sends the whole conversation. ShipPanda saves the task to a **~1k-token capsule**, so you can `/clear` and carry on lean instead of paying for a 160k transcript on every step. Fewer redo rounds, fewer failed CI runs, and `stats` shows where your money goes. |
+| 💸<br>**Fewer tokens, less money** | Every call re-sends the whole conversation. ShipPanda saves the task to a **~1k-token capsule** and the session restarts lean on its own, instead of paying for a 160k transcript on every step. Fewer redo rounds, fewer failed CI runs, and `stats` shows where your money goes. |
 
 ## ⚡ Try it in 30 seconds
 
@@ -60,8 +60,8 @@ Long agent sessions get expensive: every single call re-sends the whole conversa
 ShipPanda keeps the task, not the transcript:
 
 1. When the context gets large, the agent is asked once to save the task to a **capsule**, a small file in your repo with the goal, next steps and decisions. ShipPanda adds a map of the files it touched.
-2. You type `/clear`.
-3. The new session loads the capsule automatically, about a thousand tokens instead of the whole history, and carries on.
+2. Claude Code compacts the session on its own (one setting, included in `shippanda hook config`), and ShipPanda keeps that summary to a few lines, since the capsule holds the task.
+3. The capsule loads straight back in, about a thousand tokens instead of the whole history, and the agent carries on. No `/clear` to type, though you still can.
 
 Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
 
@@ -79,6 +79,8 @@ Run `npx shippanda stats` to see what restarting would have saved on your own se
 | ♻️ | **Copied code** | New code that repeats something already in your repo, even with every name changed. It tells the agent which function to reuse. |
 | 🔑 | **Leaked secrets** | API keys, tokens, private keys and passwords in URLs, caught the moment they're written. Never printed back. |
 | 🧹 | **Lint and type errors** | Runs the linters, type checkers and scanners your project already uses (ESLint, Ruff, tsc, mypy, PHPStan, Semgrep and more) on the changed code. |
+| 🔁 | **"Fixed the bug" without proof** | `shippanda prove <test>` runs the test on the code from before the task and on the code now. Proven only if it fails before and passes now. |
+| ▶️ | **Checks nobody ran** | `shippanda verify --rerun` runs your project's own test, lint, typecheck or build command for any claim the log can't prove, and judges again. |
 | 👀 | **Bugs a second pair of eyes would catch** | Hands an independent reviewer the task, the diff and the findings (never the agent's own story), and holds the merge on serious findings. |
 | 📦 | **Vulnerable dependencies** | Optional audit with npm audit, pip-audit, composer audit or osv-scanner before merging. |
 | 🧠 | **Sessions that forgot the task** | A small task capsule reloads in every new session, so the agent picks up where it left off. |

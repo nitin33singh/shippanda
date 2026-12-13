@@ -14,13 +14,18 @@ import { runStopHook } from "./hooks/stop.js";
 import { replaceEvidence } from "./format/evidence.js";
 import { type ProjectInfo, projectInfo } from "./verify/project.js";
 import { evidenceLines, renderVerify } from "./verify/render.js";
+import { ciCommands } from "./verify/ci.js";
+import type { VerifyReport } from "./verify/engine.js";
+import { planRerun, rerunSession, runRerun, tagRerun } from "./verify/rerun.js";
+import { proofLine, proveRegression } from "./verify/regression.js";
+import type { Session } from "./session/types.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { changedFiles, defaultBase } from "./gate/changes.js";
 import { runGate } from "./gate/gate.js";
 import { gateEvidence, renderGate } from "./gate/render.js";
 import { runPostEditHook } from "./hooks/postEdit.js";
-import { runPreCompactHook, runSessionStartHook } from "./hooks/memory.js";
-import { branchSlug, defaultCapsulePath, findCapsule, headCommit, newCapsule } from "./memory/capsuleFile.js";
+import { DEFAULT_CHECKPOINT_TOKENS, autoCompactWindow, runPreCompactHook, runSessionStartHook } from "./hooks/memory.js";
+import { branchSlug, defaultCapsulePath, findCapsule, headCommit, newCapsule, replaceSection, sectionLines } from "./memory/capsuleFile.js";
 import { applyCandidates, compileContext, contextLines, taskText } from "./memory/compile.js";
 import { loadCapsule } from "./memory/load.js";
 import { findSpec, importCriteria } from "./memory/specs.js";
@@ -31,7 +36,7 @@ import { reviewBrief, reviewDiff } from "./handoff/review.js";
 import { currentReviewEvidence, parseReview, runReviewer, storeReview } from "./handoff/reviewResult.js";
 import { renderShip, shipDecision } from "./handoff/ship.js";
 
-const VERSION = "0.5.1";
+const VERSION = "0.6.0";
 
 const HELP = `shippanda ${VERSION}: ship super intelligent quality code with fewer tokens and less money
 
@@ -42,8 +47,11 @@ Usage:
       Edits vs. checks for one session (default: the latest).
   shippanda verify [--session <id-prefix>] [--since <YYYY-MM-DD>] [--capsule <file>]
                    [--fail-on contradicted|unverified] [--json] [--no-ci]
+                   [--rerun [--rerun-timeout <minutes>]]
       Check the agent's "tests pass / typecheck / lint / build" claims and your CI
-      commands against what actually ran after the last code change.
+      commands against what actually ran after the last code change. --rerun runs the
+      repo's own command (from CI, package scripts or .shippanda.json) for each check
+      the log can't prove, and judges again; those results are marked "re-run".
       Uses this repo's agent sessions from the last 7 days (on main/master: the latest).
       Reads .shippanda.json for project-specific check commands, if present.
   shippanda check [files...] [--base <ref>] [--warn-only] [--no-tools] [--json]
@@ -64,6 +72,12 @@ Usage:
       fails on copied code, drift and criteria with no test. --audit also checks
       dependencies with npm audit, pip-audit, composer audit or osv-scanner (needs the
       network). Exit 1 = not ready.
+  shippanda prove <test-file> [--name "<test name>"] [--base <ref>] [--cmd "<command with {file}>"]
+                  [--criterion <id>] [--json]
+      Regression proof: runs the test on the code from before the task (a temporary
+      worktree at --base, default: where the branch started) and on your code now.
+      Proven only if it fails before and passes now. Your checkout isn't touched.
+      Writes the result to the task capsule's Evidence. Exit 1 unless proven.
   shippanda review [--base <ref>] [--run "<command>" | --import <file>] [--max-diff-lines <n>]
       A compact brief for an independent reviewer: task, decisions, findings and diff,
       without the coding agent's conversation. --run pipes it to a command you choose
@@ -143,6 +157,8 @@ async function cmdVerify(args: string[]) {
       json: { type: "boolean" },
       "no-ci": { type: "boolean" },
       since: { type: "string" },
+      rerun: { type: "boolean" },
+      "rerun-timeout": { type: "string" },
     },
   });
   const project = projectInfo(process.cwd());
@@ -158,7 +174,8 @@ async function cmdVerify(args: string[]) {
     return;
   }
   const capsulePath = values.capsule ? relative(project.root, resolve(values.capsule)) : undefined;
-  const report = verifyProject(sessions, project, { noCi: values["no-ci"], capsulePath });
+  let report = verifyProject(sessions, project, { noCi: values["no-ci"], capsulePath });
+  if (values.rerun) report = await withRerun(report, sessions, project, { noCi: values["no-ci"], capsulePath, timeoutMin: values["rerun-timeout"], quiet: values.json });
 
   if (values.capsule) {
     const text = await readFile(values.capsule, "utf8");
@@ -170,6 +187,35 @@ async function cmdVerify(args: string[]) {
   const failOn = values["fail-on"];
   if (failOn === "contradicted" && report.summary.contradicted > 0) process.exitCode = 1;
   if (failOn === "unverified" && report.summary.contradicted + report.summary.unverified > 0) process.exitCode = 1;
+}
+
+/** Runs the repo's own commands for checks the log can't prove, and judges again with those results. */
+async function withRerun(
+  report: VerifyReport,
+  sessions: Session[],
+  project: ProjectInfo,
+  opts: { noCi?: boolean; capsulePath?: string; timeoutMin?: string; quiet?: boolean },
+): Promise<VerifyReport> {
+  const ci = opts.noCi ? [] : ciCommands(project.root, project.scripts, project.config.ci);
+  const steps = planRerun(report, project, ci);
+  if (steps.length === 0) {
+    if (!opts.quiet) process.stderr.write("Nothing to re-run: every check a claim or CI depends on is already settled, or the repo defines no command for it.\n");
+    return report;
+  }
+  const minutes = Number(opts.timeoutMin ?? 10);
+  const results = await runRerun(steps, project.root, {
+    timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
+    onStep: (s) => !opts.quiet && process.stderr.write(`Re-running ${s.checks.join(" + ")}: ${s.cmd}\n`),
+  });
+  if (!opts.quiet)
+    for (const r of results)
+      process.stderr.write(`  ${r.timedOut ? "timed out" : r.exit === 0 ? "exit 0" : `exit ${r.exit}`} after ${Math.round(r.ms / 1000)}s\n`);
+  const again = verifyProject([...sessions, rerunSession(results, project.root)], project, {
+    noCi: opts.noCi,
+    capsulePath: opts.capsulePath,
+    claimText: report.claimSource,
+  });
+  return tagRerun(again, results);
 }
 
 async function readStdin(): Promise<string> {
@@ -192,16 +238,25 @@ const HOOKS = ["session-start", "post-edit", "pre-compact", "stop"];
 async function cmdHook(args: string[]) {
   const [name, ...rest] = args;
   if (name === "config") {
+    const project = projectInfo(process.cwd());
+    const config = {
+      env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(autoCompactWindow(project.config.memory.checkpointTokens ?? DEFAULT_CHECKPOINT_TOKENS)) },
+      ...HOOK_CONFIG,
+    };
     process.stdout.write(
       "Add this to .claude/settings.json (project) or ~/.claude/settings.json (all projects).\n" +
         "Requires `npm i -g shippanda`.\n" +
         "  session-start: reloads this branch's task capsule, so a fresh session starts small.\n" +
         "  post-edit:     checks every edit for copied code, secrets and your linters' errors.\n" +
-        "  pre-compact:   saves the capsule's facts before the agent's context is compacted.\n" +
+        "  pre-compact:   saves the capsule's facts before the context is compacted, and keeps\n" +
+        "                 the compaction summary tiny, since the capsule holds the task.\n" +
         "  stop:          stops the agent from finishing with claims the log contradicts\n" +
         "                 (add --strict to also block on CI checks that didn't run), and asks it\n" +
-        "                 to save the task to the capsule when the context gets large.\n\n" +
-        JSON.stringify(HOOK_CONFIG, null, 2) +
+        "                 to save the task to the capsule when the context gets large.\n" +
+        `  env:           CLAUDE_CODE_AUTO_COMPACT_WINDOW makes Claude Code compact on its own\n` +
+        `                 a little after the checkpoint, so the session restarts lean from the\n` +
+        `                 capsule without you typing /clear. Remove it to keep Claude Code's default.\n\n` +
+        JSON.stringify(config, null, 2) +
         "\n",
     );
     return;
@@ -222,7 +277,8 @@ async function cmdHook(args: string[]) {
           : name === "session-start"
             ? runSessionStartHook(input)
             : await runPreCompactHook(input);
-    if (out) process.stdout.write(JSON.stringify(out) + "\n");
+    // PreCompact's plain output becomes the compaction summary's instructions; the others answer in JSON.
+    if (out) process.stdout.write(typeof out === "string" ? out + "\n" : JSON.stringify(out) + "\n");
   } catch (e) {
     // A hook must never break the agent: report and carry on.
     process.stderr.write(`shippanda hook ${name}: ${(e as Error).message}\n`);
@@ -505,6 +561,53 @@ async function cmdLint(files: string[]) {
   if (errors) process.exitCode = 1;
 }
 
+async function cmdProve(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      name: { type: "string" },
+      base: { type: "string" },
+      cmd: { type: "string" },
+      criterion: { type: "string" },
+      timeout: { type: "string" },
+      json: { type: "boolean" },
+    },
+  });
+  const project = projectInfo(process.cwd());
+  const file = positionals[0];
+  if (!file) {
+    process.stderr.write('Usage: shippanda prove <test-file> [--name "<test name>"] [--base <ref>] [--cmd "<command with {file}>"]\n');
+    process.exitCode = 2;
+    return;
+  }
+  const base = values.base ?? defaultBase(project.root);
+  const minutes = Number(values.timeout ?? 10);
+  if (!values.json) process.stderr.write(`Running ${file} on the code before the task (${base.slice(0, 9)}) and now…\n`);
+  const p = await proveRegression(project.root, {
+    test: relative(project.root, resolve(file)),
+    name: values.name ?? null,
+    base,
+    command: values.cmd ?? null,
+    timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
+  });
+  const found = findCapsule(project.root, project.branch);
+  if (found) {
+    const full = join(project.root, found);
+    const line = proofLine(p, values.criterion ?? "regression");
+    const subject = line.split(" ").slice(0, 2).join(" ");
+    const kept = sectionLines(readFileSync(full, "utf8"), "Evidence").filter((l) => !(l.startsWith(subject + " ") && l.includes(` ${p.test}`)) && !/^-\s+\(.*\)$/.test(l.trim()));
+    writeFileSync(full, replaceSection(readFileSync(full, "utf8"), "Evidence", [...kept, line]));
+  }
+  if (values.json) process.stdout.write(JSON.stringify(p, null, 2) + "\n");
+  else {
+    const sym = p.status === "proven" ? "✅ Proven" : p.status === "not-proven" ? "❌ Not proven" : "⚠️ Unverified";
+    process.stdout.write(`${sym}: ${p.test}${p.name ? ` "${p.name}"` : ""}\n  ${p.detail}\n  command: ${p.command || "(none)"}\n`);
+    if (found) process.stdout.write(`Evidence written to ${found}\n`);
+  }
+  if (p.status !== "proven") process.exitCode = 1;
+}
+
 async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   switch (cmd) {
@@ -528,6 +631,8 @@ async function main(argv: string[]) {
       return cmdShip(rest);
     case "review":
       return cmdReview(rest);
+    case "prove":
+      return cmdProve(rest);
     case "-v":
     case "--version":
       process.stdout.write(VERSION + "\n");

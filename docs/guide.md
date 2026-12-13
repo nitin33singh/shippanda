@@ -128,6 +128,38 @@ Optional, at the repo root:
 | `gate` | Settings for `shippanda check` and the post-edit hook. See [Gate settings](#gate-settings). |
 | `memory` | `checkpointTokens` (default `150000`): when to ask the agent to save the task. `enabled: false` turns the memory hooks off. |
 
+#### Re-run mode: `verify --rerun`
+
+When the log can't settle a check (it never ran, ran before the last edit, ran only partly, or its result is unknown) and a claim, a CI command or an acceptance criterion depends on it, `--rerun` runs the project's own command for it now and judges again:
+
+```sh
+shippanda verify --rerun
+shippanda verify --rerun --rerun-timeout 20   # minutes per command (default 10)
+```
+
+The command comes from your repo, never from the agent's log: first the CI command for that check (if it runs in a plain shell), then a package script or task (`npm test`, `make lint`, `just typecheck`, …), then the `checks` in `.shippanda.json`. Commands run one at a time in your working tree. Verdicts that rest on a re-run say *(re-run by ShipPanda)*, so it's clear the evidence came from ShipPanda, not from the agent's session.
+
+#### Regression proof: `shippanda prove`
+
+A test proves a bug fix only if it **fails on the code from before the fix** and **passes now**. A test written after the fix often passes either way.
+
+```sh
+shippanda prove test/pagination.test.ts                       # the whole file
+shippanda prove test/pagination.test.ts --name "null cursor"  # one test
+shippanda prove tests/test_cursor.py --criterion AC1          # record it against a criterion
+```
+
+ShipPanda checks out where the branch started (`--base`, default: the merge base with main) in a temporary git worktree, copies in the task's test files, links your installed dependencies (`node_modules`, `vendor`, `.venv`), and runs the test there and in your working tree. Your checkout is never touched, and the temporary worktree is removed afterwards.
+
+| Before | Now | Verdict |
+|---|---|---|
+| fails (an assertion, or an error because the fixed code wasn't there) | passes | ✅ proven |
+| passes | anything | ❌ not proven: the test doesn't show the change fixed anything |
+| fails | fails | ❌ not proven |
+| couldn't run (no runner, test not found, timeout) | | ⚠️ unverified |
+
+It knows Vitest, Jest, Mocha, `node --test`, pytest, Go, PHPUnit, RSpec/Minitest and Cargo. For anything else, pass `--cmd "<command with {file}>"` (and `{name}` for the test name). The result goes into the capsule's Evidence, as `regression` or the criterion you name. Exit code is 0 only when proven.
+
 ### `shippanda check`
 
 Checks the code you (or your agent) changed, and only the changed lines:
@@ -203,8 +235,8 @@ Long sessions get expensive: every call re-sends the whole conversation, so a se
 How it works with the hooks on:
 1. When a session's context passes `memory.checkpointTokens` (150k by default), the Stop hook asks the agent, once, to write the task into `.capsule/<branch>.capsule.md`: a one-line title, the intent with acceptance criteria, the next steps, and decisions with their reasons. The agent already knows all this, so it takes a few hundred tokens.
 2. ShipPanda adds what it can work out by rule: an outline of every file the task touched (its classes and functions, with a content hash), the commands that ran each check, and the verify results.
-3. You see a note: *"ShipPanda saved this task… Type /clear to continue lean."*
-4. After `/clear` (or a new session, or an automatic compaction), the `session-start` hook loads the capsule. The agent starts from the task, the next steps and a map of the code, not from scratch.
+3. **The restart happens on its own.** `shippanda hook config` includes the setting `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (180k by default, a little above the checkpoint), so Claude Code compacts the session by itself after the agent has saved the task. Before it does, the `pre-compact` hook refreshes the capsule and tells the compaction to keep its summary to a few lines (only the step in progress and any unresolved error), because the capsule holds the rest. Your own `/compact <instructions>` always win. Without that setting, you see a note asking you to type `/clear` instead.
+4. Right after the compaction (or a `/clear`, or a new session), the `session-start` hook loads the capsule. The agent starts from the task, the next steps and a map of the code, not from scratch.
 
 Files that changed after the capsule was saved are marked *changed* when it loads, so the agent never trusts an outdated outline. The capsule is cut to its `budget` (oldest decisions go first).
 
@@ -339,6 +371,7 @@ shippanda hook config      # prints the settings snippet below
 
 ```json
 {
+  "env": { "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "180000" },
   "hooks": {
     "SessionStart": [ { "hooks": [ { "type": "command", "command": "shippanda hook session-start" } ] } ],
     "PostToolUse": [ { "matcher": "Edit|Write|MultiEdit", "hooks": [ { "type": "command", "command": "shippanda hook post-edit" } ] } ],
@@ -350,6 +383,8 @@ shippanda hook config      # prints the settings snippet below
 
 Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (all projects). Each hook works on its own.
 
+**`env`** makes the lean restart automatic: Claude Code compacts the session by itself at about this size (a little above `memory.checkpointTokens`), and the hooks below turn that compaction into "capsule plus a few lines". Leave it out to keep Claude Code's default compaction and type `/clear` yourself when ShipPanda suggests it.
+
 **`session-start`** loads this branch's capsule into a new session (after `/clear`, a restart or a compaction). No capsule, no output.
 
 **`post-edit`** runs `shippanda check` on the file the agent just edited, compared with your last commit:
@@ -358,7 +393,7 @@ Add it to `.claude/settings.json` (one project) or `~/.claude/settings.json` (al
 - A clean edit produces no output.
 - On a typical file it takes well under a second. Your own linters add their usual time.
 
-**`pre-compact`** refreshes the capsule's file outlines and evidence just before the agent's context is compacted, so the reloaded capsule is current.
+**`pre-compact`** refreshes the capsule's file outlines and evidence just before the agent's context is compacted, so the reloaded capsule is current. When the capsule is filled in, it also tells the compaction to keep its summary to a few lines, since the capsule holds the task. If you run `/compact` with your own instructions, yours are used.
 
 **`stop`** stops the agent from finishing with a claim the log contradicts: it gets the problems back and keeps working. Use `shippanda hook stop --strict` to also block when a CI check didn't run after the last change. When the context is large, it also asks the agent to save the task (see [Memory](#memory-shippanda-capsule)). It never blocks twice in a row, so it can't trap the agent in a loop.
 
