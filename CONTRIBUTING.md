@@ -40,9 +40,22 @@ These keep ShipPanda trustworthy. Pull requests that break them can't be merged.
 
 - Fork the repo and create a branch from `main`.
 - Keep each pull request focused on one thing.
-- Make sure `npm test`, `npm run typecheck` and `npm run build` pass. CI runs them on Node 22 and 24.
+- Make sure `npm test`, `npm run typecheck` and `npm run build` pass. CI runs them on Node 22 and 24, and ShipPanda runs its own merge gate on every change.
 - Explain what changed and why in the pull request description. For verdict changes, show a before and after.
-- Be patient: this is maintained in spare time, so reviews may take a few days.
+
+### How review and merging work
+
+Every contribution reaches `main` through a pull request, and the maintainer reviews it before it's merged:
+
+1. **CI starts after a first look.** For contributors from outside the project, the checks run once the maintainer has approved them to run, so nobody's code runs in this repo's CI unseen.
+2. **A pull request can be merged only when:**
+   - the maintainer (the code owner of every file) has approved it;
+   - all CI checks pass, on a branch that's up to date with `main` (use "Update branch" or rebase);
+   - every review conversation is resolved.
+3. **New commits after an approval need a new review.** The approval is cleared, so what gets merged is exactly what was reviewed.
+4. **Only the maintainer merges.** Please don't ask for merge access; open a pull request instead.
+
+Reviews happen in spare time, so they may take a few days. A short, focused pull request with a test is the fastest to review.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
 
