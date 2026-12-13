@@ -1,0 +1,14 @@
+{
+  "name": "shippanda",
+  "description": "ShipPanda for Claude Code: proof that the agent's work is done, fewer tokens on long sessions.",
+  "owner": { "name": "Nitin Singh", "url": "https://github.com/nitin33singh" },
+  "plugins": [
+    {
+      "name": "shippanda",
+      "source": "./plugin",
+      "description": "Hooks and a workflow skill: checks every edit and every \"done\", and restarts long sessions lean from a task capsule.",
+      "version": "0.6.0",
+      "category": "development"
+    }
+  ]
+}

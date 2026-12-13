@@ -1,0 +1,10 @@
+{
+  "name": "shippanda",
+  "version": "0.6.0",
+  "description": "Checks your coding agent's work while it codes: proves tests ran after the last edit, catches leaked keys and copied code, and restarts long sessions lean from a small task capsule.",
+  "author": { "name": "Nitin Singh", "url": "https://github.com/nitin33singh" },
+  "homepage": "https://github.com/nitin33singh/shippanda",
+  "repository": "https://github.com/nitin33singh/shippanda",
+  "license": "MIT",
+  "keywords": ["verification", "code-quality", "testing", "tokens", "memory"]
+}

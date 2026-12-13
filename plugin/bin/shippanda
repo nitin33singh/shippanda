@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the installed shippanda, or fetches it with npx if it isn't installed.
+if command -v shippanda >/dev/null 2>&1 && [ "$(command -v shippanda)" != "$0" ]; then
+  exec shippanda "$@"
+fi
+# Inside ShipPanda's own repo, npx resolves the local package, so use its build.
+root=$(git rev-parse --show-toplevel 2>/dev/null)
+if [ -n "$root" ] && [ -f "$root/dist/cli.js" ] && grep -q '"name": "shippanda"' "$root/package.json" 2>/dev/null; then
+  exec node "$root/dist/cli.js" "$@"
+fi
+exec npx -y shippanda@0 "$@"

@@ -10,6 +10,7 @@ Everything ShipPanda does, in detail. For the short version, see the [README](..
 - [Memory: `shippanda capsule`](#memory-shippanda-capsule): start every session small
 - [Handoff: `shippanda pr` and `review`](#handoff-shippanda-pr-and-shippanda-review)
 - [Merge gate: `shippanda ship` and the GitHub Action](#merge-gate-shippanda-ship-and-the-github-action)
+- [Plugin, rules and skill](#plugin-rules-and-skill-claude-code): one-step setup, `shippanda init`
 - [Hooks](#hooks-claude-code): `session-start`, `post-edit`, `pre-compact` and `stop`
 - [Agents](#agents): Claude Code, and Codex (experimental)
 - [`shippanda stats`](#shippanda-stats), [`timeline`](#shippanda-timeline), [`lint`](#shippanda-lint)
@@ -235,7 +236,7 @@ Long sessions get expensive: every call re-sends the whole conversation, so a se
 How it works with the hooks on:
 1. When a session's context passes `memory.checkpointTokens` (150k by default), the Stop hook asks the agent, once, to write the task into `.capsule/<branch>.capsule.md`: a one-line title, the intent with acceptance criteria, the next steps, and decisions with their reasons. The agent already knows all this, so it takes a few hundred tokens.
 2. ShipPanda adds what it can work out by rule: an outline of every file the task touched (its classes and functions, with a content hash), the commands that ran each check, and the verify results.
-3. **The restart happens on its own.** `shippanda hook config` includes the setting `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (180k by default, a little above the checkpoint), so Claude Code compacts the session by itself after the agent has saved the task. Before it does, the `pre-compact` hook refreshes the capsule and tells the compaction to keep its summary to a few lines (only the step in progress and any unresolved error), because the capsule holds the rest. Your own `/compact <instructions>` always win. Without that setting, you see a note asking you to type `/clear` instead.
+3. **The restart happens on its own.** `shippanda init --auto-restart` (or `--hooks`, or the `shippanda hook config` snippet) sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (180k by default, a little above the checkpoint), so Claude Code compacts the session by itself after the agent has saved the task. Before it does, the `pre-compact` hook refreshes the capsule and tells the compaction to keep its summary to a few lines (only the step in progress and any unresolved error), because the capsule holds the rest. Your own `/compact <instructions>` always win. Without that setting, you see a note asking you to type `/clear` instead.
 4. Right after the compaction (or a `/clear`, or a new session), the `session-start` hook loads the capsule. The agent starts from the task, the next steps and a map of the code, not from scratch.
 
 Files that changed after the capsule was saved are marked *changed* when it loads, so the agent never trusts an outdated outline. The capsule is cut to its `budget` (oldest decisions go first).
@@ -362,7 +363,37 @@ jobs:
 
 The receipt also appears on the run's summary page. Inputs: `strict`, `comment`, `audit` (default `false`), `base` (default: where the branch left the PR's base branch) and `version` (default: the latest on npm). Linters run only if the workflow installed them, as in your other CI steps; add the action after your install step.
 
+### Plugin, rules and skill (Claude Code)
+
+The plugin installs the four hooks below and a workflow skill in one step:
+
+```text
+/plugin install shippanda --marketplace nitin33singh/shippanda
+```
+
+Or from a terminal: `claude plugin marketplace add nitin33singh/shippanda`, then `claude plugin install shippanda@shippanda`. The hooks run your installed `shippanda` if there is one, and otherwise fetch it with `npx`.
+
+A plugin can't change Claude Code's settings, so one step stays with you:
+
+```sh
+npx shippanda init --auto-restart
+```
+
+#### `shippanda init`
+
+| Option | What it does |
+|---|---|
+| *(none)* | Adds a short ShipPanda section to `CLAUDE.md` and/or `AGENTS.md` (whichever exist; `CLAUDE.md` if neither). It's six lines between `<!-- shippanda:start -->` and `<!-- shippanda:end -->`, so running `init` again updates it in place. `--file <path>` picks the file. `--print` only prints it. |
+| `--auto-restart` | Sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in `.claude/settings.json`, so long sessions restart lean on their own. Use this with the plugin. A value you already set is kept. |
+| `--hooks` | Without the plugin: merges the four hooks and the restart setting into `.claude/settings.json`. Everything already there is kept, and a hook is never added twice. |
+| `--skill` | Without the plugin: writes the workflow skill to `.claude/skills/shippanda/SKILL.md`. |
+| `--user` | Writes settings and the skill to `~/.claude` (all your projects) instead of the repo. |
+
+**Why rules and a skill, when the hooks enforce?** The hooks catch a problem after it happens and send the agent back, which costs a round of work. The rules (about 150 tokens, sent with every call) and the skill (loaded only when relevant) tell the agent the checks up front: run the full suite after the last edit, prove bug fixes, run `shippanda verify` before saying done, reuse what the capsule lists. `AGENTS.md` also reaches agents that can't run ShipPanda's hooks. The hooks and `ship` stay the real check: if the agent ignores the rules, it's still caught.
+
 ### Hooks (Claude Code)
+
+Without the plugin, install the hooks with `shippanda init --hooks`, or by hand:
 
 ```sh
 npm i -g shippanda

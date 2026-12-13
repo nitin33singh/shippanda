@@ -60,7 +60,7 @@ Long agent sessions get expensive: every single call re-sends the whole conversa
 ShipPanda keeps the task, not the transcript:
 
 1. When the context gets large, the agent is asked once to save the task to a **capsule**, a small file in your repo with the goal, next steps and decisions. ShipPanda adds a map of the files it touched.
-2. Claude Code compacts the session on its own (one setting, included in `shippanda hook config`), and ShipPanda keeps that summary to a few lines, since the capsule holds the task.
+2. Claude Code compacts the session on its own (one setting, added by `shippanda init`), and ShipPanda keeps that summary to a few lines, since the capsule holds the task.
 3. The capsule loads straight back in, about a thousand tokens instead of the whole history, and the agent carries on. No `/clear` to type, though you still can.
 
 Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
@@ -116,12 +116,31 @@ npx shippanda review --run "claude -p"   # a fresh, independent review
   <img src="https://raw.githubusercontent.com/nitin33singh/shippanda/main/assets/flow.svg" width="880" alt="1. Every edit: copied code, leaked keys and lint errors go straight back to the agent. 2. When the agent says done: every tests-pass claim is checked against what really ran, and when. 3. CI gate: the same checks run in CI, so nothing slips through to main.">
 </p>
 
-Turn on the agent hooks with one snippet:
+**Set it up in Claude Code** with the plugin. It brings the hooks and a short workflow skill:
+
+```text
+/plugin install shippanda --marketplace nitin33singh/shippanda
+```
+
+Then, in your repo:
+
+```sh
+npx shippanda init --auto-restart   # a few lines in CLAUDE.md, plus automatic lean restarts
+```
+
+`init` adds six lines to `CLAUDE.md` (or `AGENTS.md`, if that's what you use) that point the agent at ShipPanda's checks, so it gets things right the first time instead of being sent back. `--auto-restart` turns on the one setting a plugin can't: Claude Code compacting on its own, so long sessions restart lean from the capsule. The hooks and the merge gate stay the real check; the skill and rules just save a round trip.
+
+<details>
+<summary>Without the plugin</summary>
 
 ```sh
 npm i -g shippanda
-shippanda hook config    # paste the output into .claude/settings.json
+shippanda init --hooks --skill   # rules, hooks, automatic restarts and the skill, in .claude/
 ```
+
+`init --hooks` merges into your `.claude/settings.json` and keeps everything already there. Add `--user` to set it up for all your projects in `~/.claude`. Or print the snippet with `shippanda hook config` and paste it yourself.
+
+</details>
 
 - **When a session starts,** the task capsule loads, so the agent knows what it's doing without re-exploring.
 - **After every edit,** real problems go straight back to the agent, while they're still cheap to fix. A duplicate is a friendly heads-up, mentioned once.

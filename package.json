@@ -9,7 +9,8 @@
   "files": [
     "dist",
     "schema",
-    "SPEC.md"
+    "SPEC.md",
+    "plugin/skills"
   ],
   "engines": {
     "node": ">=20"
