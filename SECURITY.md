@@ -21,6 +21,8 @@ ShipPanda mostly reads: session logs, diffs and your repo's config files. It run
 - **A reviewer command** with `review` or when the agent stops. A command from a repo's `.shippanda.json` runs only after you approve it with `shippanda review --trust`, in your own terminal; a command from your own settings always runs. See the [guide](docs/guide.md#handoff-shippanda-pr-and-shippanda-review).
 - **`gh`**, when you pass `--post`; **npm audit and similar tools**, when you pass `--audit`. These are the only steps that go online.
 
+- **Claude Code itself**, with `shippanda run`, in headless mode, using your own Claude Code permissions and the budget you set. ShipPanda never turns permission checks off.
+
 The Claude Code plugin runs the installed `shippanda`, or downloads it from npm with `npx` if it isn't installed.
 
 ## Supported versions

@@ -81,11 +81,19 @@ export function planRerun(report: VerifyReport, project: ProjectInfo, ci: CiComm
   for (const c of report.ci) if (c.status !== "verified") c.ci.checks.forEach((k) => wanted.add(k));
   if (report.criteria.some((c) => c.status === "unverified" && c.criterion.tests.length > 0)) wanted.add("test");
   const unsettled = new Set(report.checks.filter((c) => UNSETTLED.includes(c.state)).map((c) => c.check));
+  return stepsFor(
+    CHECK_ORDER.filter((c) => wanted.has(c) && unsettled.has(c)),
+    project,
+    ci,
+  );
+}
 
+/** One command per check, in CHECK_ORDER, skipping checks an earlier command already covers. */
+function stepsFor(checks: CheckClass[], project: ProjectInfo, ci: CiCommand[]): RerunStep[] {
   const steps: RerunStep[] = [];
   const covered = new Set<CheckClass>();
-  for (const check of CHECK_ORDER) {
-    if (!wanted.has(check) || !unsettled.has(check) || covered.has(check)) continue;
+  for (const check of checks) {
+    if (covered.has(check)) continue;
     const step = commandFor(check, project, ci);
     if (!step) continue;
     if (!step.checks.includes(check)) step.checks.push(check);
@@ -180,4 +188,18 @@ export function tagRerun(report: VerifyReport, results: RerunResult[]): VerifyRe
     ci: report.ci.map((c) => ({ ...c, detail: tag(c.detail) })),
     criteria: report.criteria.map((c) => ({ ...c, detail: tag(c.detail) })),
   };
+}
+
+/**
+ * Every check the project has a command for and that isn't proven after the
+ * last change, whether or not anyone claimed it. Used by `shippanda run`, which
+ * decides "done" itself instead of trusting the agent's summary.
+ */
+export function planFullRerun(report: VerifyReport, project: ProjectInfo, ci: CiCommand[]): RerunStep[] {
+  const verified = new Set(report.checks.filter((c) => c.state === "verified").map((c) => c.check));
+  return stepsFor(
+    CHECK_ORDER.filter((c) => !verified.has(c)),
+    project,
+    ci,
+  );
 }

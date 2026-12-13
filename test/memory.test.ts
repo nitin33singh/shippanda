@@ -166,7 +166,7 @@ describe("checkpoint and restart", () => {
     // A user's own /compact instructions win.
     expect(await runPreCompactHook({ transcript_path: t2, cwd: root, trigger: "manual", custom_instructions: "focus on the tests" })).toBeNull();
     // After compaction, the capsule comes back.
-    expect(runSessionStartHook({ cwd: root, source: "compact" })).toMatchObject({
+    expect(await runSessionStartHook({ cwd: root, source: "compact" })).toMatchObject({
       hookSpecificOutput: { additionalContext: expect.stringContaining("limit failed logins") },
     });
   });
@@ -177,7 +177,7 @@ describe("checkpoint and restart", () => {
     expect(autoCompactWindow(300_000)).toBe(360_000);
   });
 
-  it("reloads the capsule at session start, compact and marked when files changed", () => {
+  it("reloads the capsule at session start, compact and marked when files changed", async () => {
     const root = repo();
     mkdirSync(join(root, ".capsule"));
     const ref = fileRef(root, "src/limit.ts")!;
@@ -188,7 +188,7 @@ describe("checkpoint and restart", () => {
     text = replaceSection(text, "Evidence", ["- AC1 ⚠️ no test covers it", "- claim ✅ lint passed"]);
     writeFileSync(join(root, ".capsule/feat-rate-limit.capsule.md"), text);
 
-    const out = runSessionStartHook({ cwd: root, source: "clear" });
+    const out = await runSessionStartHook({ cwd: root, source: "clear" });
     const ctx = (out as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
     expect(ctx).toContain("Task: Rate-limit login");
     expect(ctx).toContain("- [AC1] 5 failures per IP → 429");
@@ -204,13 +204,13 @@ describe("checkpoint and restart", () => {
     expect(loaded.tokens).toBeLessThan(600);
   });
 
-  it("stays out of the way with memory off or no capsule", () => {
+  it("stays out of the way with memory off or no capsule", async () => {
     const root = repo();
-    expect(runSessionStartHook({ cwd: root })).toBeNull();
+    expect(await runSessionStartHook({ cwd: root })).toBeNull();
     writeFileSync(join(root, ".shippanda.json"), JSON.stringify({ memory: { enabled: false } }));
     mkdirSync(join(root, ".capsule"));
     writeFileSync(join(root, ".capsule/feat-rate-limit.capsule.md"), newCapsule({ id: "feat-rate-limit", task: "t", branch: "feat/rate-limit", base: null }));
-    expect(runSessionStartHook({ cwd: root })).toBeNull();
+    expect(await runSessionStartHook({ cwd: root })).toBeNull();
   });
 });
 

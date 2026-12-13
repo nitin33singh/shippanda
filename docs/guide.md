@@ -8,6 +8,8 @@ Everything ShipPanda does, in detail. For the short version, see the [README](..
 - [`.shippanda.json`](#shippandajson)
 - [`shippanda check`](#shippanda-check): duplicates, secrets and your linters on changed code
 - [Memory: `shippanda capsule`](#memory-shippanda-capsule): start every session small
+- [Recovery after a broken session](#recovery-after-a-broken-session)
+- [Long tasks: `shippanda run`](#long-tasks-shippanda-run): work until the checks pass, within a budget
 - [Handoff: `shippanda pr` and `review`](#handoff-shippanda-pr-and-shippanda-review)
 - [Merge gate: `shippanda ship` and the GitHub Action](#merge-gate-shippanda-ship-and-the-github-action)
 - [Plugin, rules and skill](#plugin-rules-and-skill-claude-code): one-step setup, `shippanda init`
@@ -272,6 +274,56 @@ shippanda capsule path         # where this branch's capsule lives
 Commit the capsule with your branch: reviewers, other agents and teammates get the same context. `shippanda stats` shows how much a restart would have saved on your own sessions.
 
 ShipPanda never copies your prompts or the conversation into a capsule. Intent, next steps and decisions are written by the agent (or you); ShipPanda only adds outlines, commands and evidence.
+
+### Recovery after a broken session
+
+A session can end before anything is saved: a crash, a closed terminal, a usage limit, or just a short session you mean to continue later. When the next session starts on the same repo and branch, the `session-start` hook looks at the previous session's log and, if it left work unfinished, adds a short note to the capsule (about 100–300 tokens):
+
+```
+## Where you left off
+The previous session (3f2a91c0, last active 2 h ago) ended before the task was saved. From its log:
+- Changed and not committed: `src/login.ts`, `src/limit.ts`
+- Last failing command: `npm test` (exit 1)
+- Not proven or failing when it stopped:
+  - check:test ❌ failed at Dec 13 14:02
+```
+
+It uses no model call, and it never includes your prompts, command output or secrets: only file names, check results and failed command lines (with secrets hidden). It stays quiet when the work was committed and nothing failed, when the capsule was saved after the session's last step, and after a compaction (the session continues). It needs the hooks or the plugin.
+
+This replaces `claude --continue`, which reloads the entire old conversation, for the common case of "carry on where it stopped".
+
+### Long tasks: `shippanda run`
+
+```sh
+shippanda run "Rate-limit /login: 5 failures per 15 min per IP" --budget 5
+```
+
+`run` works on the task with Claude Code in headless mode (`claude -p`) until ShipPanda's own checks say it's done:
+
+1. It creates the branch's capsule if there isn't one (with reuse candidates and spec criteria).
+2. Each **attempt** is a fresh session that starts from the capsule, never from the previous transcript, so it stays small.
+3. After each attempt, **ShipPanda judges the result itself**: it re-runs your project's tests, typecheck, lint and build (the same commands as `verify --rerun`), checks the agent's claims, and runs the quality gate. The agent's own "done" doesn't count.
+4. Anything still failing goes into the next attempt's prompt. A crash or a time-out restarts the same way.
+5. It stops when everything passes, or when the attempts or the budget run out.
+
+**The budget is hard.** `--budget` is required. Each attempt gets at most half of what's left while more attempts remain (all of it on the last), enforced by Claude Code's `--max-budget-usd`. If an attempt stops without reporting its cost, ShipPanda counts it at its whole share, so the total can't exceed the budget.
+
+**Usage limits** pause the run instead of burning attempts. Run the same command again later, or pass `--wait-on-limit <minutes>` to wait and continue.
+
+| Option | Default | |
+|---|---|---|
+| `--budget <dollars>` | required | Hard limit for the whole run |
+| `--attempts <n>` | 4 | Fresh sessions at most |
+| `--model <m>` | Claude Code's | Passed to the agent |
+| `--permission-mode <mode>` | your settings | Passed to the agent, e.g. `acceptEdits` |
+| `--timeout <min>` | 60 | Per attempt |
+| `--check-timeout <min>` | 10 | For ShipPanda's own check runs |
+| `--wait-on-limit <min>` | 0 | Wait after a usage limit, then continue |
+| `-- <args>` | | Anything after `--` goes to the agent as is |
+
+**Permissions.** A headless session can't ask you to approve a step, so it can only edit files and run commands your Claude Code permissions already allow. Allow your test and build commands in `.claude/settings.json` and use `--permission-mode acceptEdits`, or run in a container or other sandbox if you want to give it more. ShipPanda never turns permission checks off for you.
+
+Each run is recorded (in `~/.cache/shippanda/<repo id>/runs/`, or under `$XDG_CACHE_HOME`): the outcome, cost and tokens of every attempt, and what still failed. Exit code 0 means done, 1 not done, 2 a usage error.
 
 ### Handoff: `shippanda pr` and `shippanda review`
 

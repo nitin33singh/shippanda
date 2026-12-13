@@ -65,6 +65,10 @@ ShipPanda keeps the task, not the transcript:
 
 Files that changed since the capsule was saved are flagged, so the agent never works from a stale picture.
 
+**When a session breaks off** (a crash, a closed terminal, a usage limit), the next one starts with a few lines on where it stopped: the files it changed and didn't commit, the check that was failing, the claims nobody proved. ShipPanda reads that from the old session's log on your machine, with no model call, so you don't need to reload the whole old conversation.
+
+**For longer tasks,** `shippanda run "<task>" --budget 5` works with Claude Code until ShipPanda's own checks pass, and never spends more than you set. Each attempt is a fresh, small session from the capsule; ShipPanda re-runs your tests itself and sends what still fails to the next attempt. Every run is recorded with its tokens and cost.
+
 **Before coding,** `shippanda capsule new --task "…"` also lists existing functions and installed libraries that match the task, so the agent starts from code it can reuse instead of exploring.
 
 Run `npx shippanda stats` to see what restarting would have saved on your own sessions. It replays them and charges every cost of a restart: saving the task, re-reading files, and rebuilding the prompt cache.

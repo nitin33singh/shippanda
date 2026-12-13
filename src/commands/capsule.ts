@@ -48,6 +48,25 @@ function compileInto(project: ProjectInfo, path: string | null, task: string, op
   if (lines.length) process.stdout.write(`Written to the Context of ${path}; a new session loads them with the task.\n`);
 }
 
+/** A new capsule for this branch: the task, the branch's spec criteria, and reuse candidates. */
+export async function createCapsule(project: ProjectInfo, task: string | undefined, opts: { from?: string; max?: string } = {}): Promise<string> {
+  const path = defaultCapsulePath(project.branch);
+  mkdirSync(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(
+    join(project.root, path),
+    newCapsule({
+      id: branchSlug(project.branch ?? "main"),
+      task: task ?? project.branch ?? "task",
+      branch: project.branch,
+      base: headCommit(project.root),
+    }),
+  );
+  importSpecInto(project, path, opts.from, true);
+  const text = readFileSync(join(project.root, path), "utf8");
+  if (task || taskText(text).includes("\n")) compileInto(project, path, task ?? taskText(text), { max: opts.max });
+  return path;
+}
+
 export async function cmdCapsule(args: string[]) {
   const [sub = "show", ...rest] = args;
   const { values } = parseArgs({
@@ -74,21 +93,8 @@ export async function cmdCapsule(args: string[]) {
       process.exitCode = 1;
       return;
     }
-    const path = defaultCapsulePath(project.branch);
-    mkdirSync(dirname(join(project.root, path)), { recursive: true });
-    await writeFile(
-      join(project.root, path),
-      newCapsule({
-        id: branchSlug(project.branch ?? "main"),
-        task: values.task ?? project.branch ?? "task",
-        branch: project.branch,
-        base: headCommit(project.root),
-      }),
-    );
+    const path = await createCapsule(project, values.task, { from: values.from, max: values.max });
     process.stdout.write(`Created ${path}. Fill in Intent and Next, or let your agent do it.\n`);
-    importSpecInto(project, path, values.from, true);
-    const text = readFileSync(join(project.root, path), "utf8");
-    if (values.task || taskText(text).includes("\n")) compileInto(project, path, values.task ?? taskText(text), { max: values.max });
     return;
   }
   if (sub === "import") {

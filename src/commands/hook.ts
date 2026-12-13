@@ -32,7 +32,8 @@ export async function cmdHook(args: string[]) {
     process.stdout.write(
       "Add this to .claude/settings.json (project) or ~/.claude/settings.json (all projects).\n" +
         "Requires `npm i -g shippanda`.\n" +
-        "  session-start: reloads this branch's task capsule, so a fresh session starts small.\n" +
+        "  session-start: reloads this branch's task capsule, so a fresh session starts small, and\n" +
+        "                 after a session that broke off, says where it stopped (from its log).\n" +
         "  post-edit:     checks every edit for copied code, secrets and your linters' errors.\n" +
         "  pre-compact:   saves the capsule's facts before the context is compacted, and keeps\n" +
         "                 the compaction summary tiny, since the capsule holds the task.\n" +
@@ -61,7 +62,7 @@ export async function cmdHook(args: string[]) {
         : name === "post-edit"
           ? await runPostEditHook(input)
           : name === "session-start"
-            ? runSessionStartHook(input)
+            ? await runSessionStartHook(input)
             : await runPreCompactHook(input);
     // PreCompact's plain output becomes the compaction summary's instructions; the others answer in JSON.
     if (out) process.stdout.write(typeof out === "string" ? `${out}\n` : `${JSON.stringify(out)}\n`);

@@ -6,6 +6,7 @@ import { cmdHook } from "./commands/hook.js";
 import { cmdInit } from "./commands/init.js";
 import { cmdLint } from "./commands/lint.js";
 import { cmdProve } from "./commands/prove.js";
+import { cmdRun } from "./commands/run.js";
 import { cmdStats, cmdTimeline } from "./commands/stats.js";
 import { cmdVerify } from "./commands/verify.js";
 
@@ -45,6 +46,12 @@ Usage:
       fails on copied code, drift and criteria with no test. --audit also checks
       dependencies with npm audit, pip-audit, composer audit or osv-scanner (needs the
       network). Exit 1 = not ready.
+  shippanda run "<task>" --budget <dollars> [--attempts 4] [--model <m>] [--permission-mode <mode>]
+                [--timeout <min>] [--check-timeout <min>] [--wait-on-limit <min>] [-- <agent args>]
+      Works on the task with Claude Code (headless) until ShipPanda's own checks pass,
+      within a hard budget. Each attempt is a fresh session from the task capsule;
+      ShipPanda re-runs your checks itself and sends what still fails to the next one.
+      Crashes and usage limits restart from the capsule. Exit 1 = not done.
   shippanda prove <test-file> [--name "<test name>"] [--base <ref>] [--cmd "<command with {file}>"]
                   [--criterion <id>] [--json]
       Regression proof: runs the test on the code from before the task (a temporary
@@ -103,6 +110,8 @@ async function main(argv: string[]) {
       return cmdReview(rest);
     case "prove":
       return cmdProve(rest);
+    case "run":
+      return cmdRun(rest);
     case "init":
       return cmdInit(rest);
     case "-v":

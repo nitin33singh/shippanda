@@ -5,12 +5,13 @@
  * The user can then /clear, and SessionStart reloads the capsule: the next
  * calls carry about a thousand tokens instead of the whole history.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readClaudeSession } from "../adapters/claude-code.js";
 import { cacheDir } from "../gate/repoIndex.js";
 import { branchSlug, defaultCapsulePath, findCapsule, headCommit, isUnfilled, newCapsule } from "../memory/capsuleFile.js";
 import { loadCapsule } from "../memory/load.js";
+import { recoverPrevious } from "../memory/recover.js";
 import { changedFiles, defaultBase } from "../gate/changes.js";
 import { runGate } from "../gate/gate.js";
 import { gateEvidence } from "../gate/render.js";
@@ -157,15 +158,31 @@ export async function checkpointOnStop(input: HookInput, session: Session, proje
   };
 }
 
-/** SessionStart: loads the branch capsule into the new session. */
-export function runSessionStartHook(input: HookInput): MemoryOutput | null {
+/**
+ * SessionStart: loads the branch capsule into the new session and, after a
+ * session that ended without saving (crash, closed terminal, usage limit), a
+ * few lines on where it stopped. After a compaction the session continues, so
+ * only the capsule loads.
+ */
+export async function runSessionStartHook(input: HookInput): Promise<MemoryOutput | null> {
   const project = projectInfo(input.cwd ?? process.cwd());
   if (project.config.memory.enabled === false) return null;
   const path = findCapsule(project.root, project.branch);
-  if (!path || !existsSync(join(project.root, path))) return null;
-  const loaded = loadCapsule(project.root, path);
-  if (!loaded || loaded.status === "shipped") return null;
-  return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: loaded.text } };
+  const abs = path ? join(project.root, path) : null;
+  const loaded = path && abs && existsSync(abs) ? loadCapsule(project.root, path) : null;
+  if (loaded?.status === "shipped") return null;
+  let recap: string | null = null;
+  if (input.source !== "compact") {
+    try {
+      const savedAt = abs && existsSync(abs) ? statSync(abs).mtimeMs : null;
+      recap = (await recoverPrevious(input.transcript_path, input.session_id, project, savedAt))?.text ?? null;
+    } catch {
+      recap = null; // recovery is a bonus: never let it break the session start
+    }
+  }
+  const parts = [loaded?.text, recap].filter((x): x is string => Boolean(x));
+  if (parts.length === 0) return null;
+  return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: parts.join("\n\n") } };
 }
 
 /** PreCompact: refreshes the capsule's facts before the agent's context is compacted. */
