@@ -10,7 +10,7 @@ import { cmdRun } from "./commands/run.js";
 import { cmdStats, cmdTimeline } from "./commands/stats.js";
 import { cmdVerify } from "./commands/verify.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 
 const HELP = `shippanda ${VERSION}: ship super intelligent quality code with fewer tokens and less money
 

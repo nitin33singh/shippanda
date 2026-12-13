@@ -1,6 +1,6 @@
 {
   "name": "shippanda",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Checks your coding agent's work while it codes: proves tests ran after the last edit, catches leaked keys and copied code, and restarts long sessions lean from a small task capsule.",
   "author": { "name": "Nitin Singh", "url": "https://github.com/nitin33singh" },
   "homepage": "https://github.com/nitin33singh/shippanda",

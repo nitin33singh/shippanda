@@ -7,7 +7,7 @@
       "name": "shippanda",
       "source": "./plugin",
       "description": "Hooks and a workflow skill: checks every edit and every \"done\", and restarts long sessions lean from a task capsule.",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "category": "development"
     }
   ]
