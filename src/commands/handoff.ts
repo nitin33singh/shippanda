@@ -1,4 +1,5 @@
 import { appendFile } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { branchSessions, loadSessions } from "../verify/sessions.js";
 import { projectInfo } from "../project/project.js";
@@ -8,6 +9,7 @@ import { postReceipt } from "../handoff/github.js";
 import { reviewBrief, reviewDiff } from "../handoff/review.js";
 import { parseReview, runReviewer, storeReview } from "../handoff/reviewResult.js";
 import { renderShip, shipDecision } from "../handoff/ship.js";
+import { type Reviewer, resolveReviewer, trustCommand } from "../project/trust.js";
 import { onSkip } from "./shared.js";
 
 /** Options shared by pr, ship and review. */
@@ -77,9 +79,14 @@ export async function cmdShip(args: string[]) {
 export async function cmdReview(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { ...HANDOFF_OPTIONS, run: { type: "string" }, import: { type: "string" }, "max-diff-lines": { type: "string" } },
+    options: { ...HANDOFF_OPTIONS, run: { type: "string" }, import: { type: "string" }, trust: { type: "boolean" }, "max-diff-lines": { type: "string" } },
   });
   const { project, sessions } = await handoffInputs(values);
+  const reviewer = resolveReviewer(project.root, project.config.review);
+  if (values.trust) {
+    await trustRepoReviewer(project.root, reviewer);
+    return;
+  }
   const h = await buildHandoff(project, sessions, { base: values.base, noTools: values["no-tools"] });
   const save = (command: string, answer: string) => {
     const findings = parseReview(answer);
@@ -97,7 +104,12 @@ export async function cmdReview(args: string[]) {
   const max = Number(values["max-diff-lines"] ?? 1500);
   const { diff, truncated } = reviewDiff(project.root, h.base, Number.isFinite(max) && max > 0 ? max : 1500);
   const brief = reviewBrief({ capsule: h.capsule, receipt: h.receipt, diff, truncated });
-  const command = values.run ?? project.config.review.command;
+  if (!values.run && reviewer && !reviewer.trusted) {
+    process.stderr.write(untrustedMessage(reviewer.command));
+    process.exitCode = 2;
+    return;
+  }
+  const command = values.run ?? reviewer?.command;
   if (!command) {
     process.stdout.write(brief);
     process.stderr.write(
@@ -112,4 +124,48 @@ export async function cmdReview(args: string[]) {
     return;
   }
   save(command, r.output);
+}
+
+function untrustedMessage(command: string): string {
+  return [
+    "This repo's .shippanda.json asks ShipPanda to run a reviewer command:",
+    `  ${command}`,
+    "ShipPanda doesn't run commands from a repo's files until you approve them.",
+    "If you trust it, run this in your own terminal: shippanda review --trust",
+    'Or run your own reviewer: shippanda review --run "<command>"',
+    "",
+  ].join("\n");
+}
+
+async function trustRepoReviewer(root: string, reviewer: Reviewer | null): Promise<void> {
+  if (!reviewer || reviewer.source !== "repo") {
+    process.stderr.write(
+      reviewer
+        ? `shippanda review: the reviewer comes from your own settings (${reviewer.source === "env" ? "SHIPPANDA_REVIEW_COMMAND" : "your config.json"}); nothing to approve.\n`
+        : "shippanda review: this repo's .shippanda.json names no review.command; nothing to approve.\n",
+    );
+    return;
+  }
+  if (reviewer.trusted) {
+    process.stderr.write(`shippanda review: already approved for this repo: ${reviewer.command}\n`);
+    return;
+  }
+  // Only a person at a terminal can approve, never an agent or a script.
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    process.stderr.write("shippanda review --trust: run this yourself, in your own terminal. It can't be approved by an agent or a script.\n");
+    process.exitCode = 2;
+    return;
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question(`This repo asks ShipPanda to run:\n  ${reviewer.command}\nin ${root}\nType "yes" to allow it for this repo: `))
+    .trim()
+    .toLowerCase();
+  rl.close();
+  if (answer !== "yes") {
+    process.stdout.write("Not approved.\n");
+    process.exitCode = 1;
+    return;
+  }
+  trustCommand(root, reviewer.command);
+  process.stdout.write("Approved. If the command in .shippanda.json changes, you'll be asked again.\n");
 }

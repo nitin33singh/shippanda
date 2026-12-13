@@ -96,7 +96,6 @@ function parseReviewConfig(raw: any, errors: string[]): ReviewConfig {
   take(r, out, "command", "review", (v) => typeof v === "string" && v.trim().length > 0, "a command", errors);
   take(r, out, "onStop", "review", isBool, "true or false", errors);
   take(r, out, "minChangedLines", "review", (v) => Number.isInteger(v) && v >= 0, "a whole number", errors);
-  if (out.onStop && !out.command) errors.push(`review.onStop needs review.command`);
   return out;
 }
 

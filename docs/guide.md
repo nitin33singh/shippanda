@@ -315,6 +315,26 @@ shippanda review --import answer.md      # or import an answer you got elsewhere
 
 Diffs smaller than `minChangedLines` (default 20) are skipped. If the reviewer fails or times out (after 5 minutes), the agent isn't blocked.
 
+**Where the reviewer command comes from.** A command in a repo's `.shippanda.json` came with the repo, so ShipPanda never runs it until you approve it. Otherwise opening someone else's repo could make ShipPanda run their command on your machine. ShipPanda uses the first of:
+
+| Source | Runs |
+|---|---|
+| The `SHIPPANDA_REVIEW_COMMAND` environment variable | always: it's yours |
+| `review.command` in your own `~/.config/shippanda/config.json` | always: it's yours |
+| `review.command` in the repo's `.shippanda.json` | only after you approve it for that repo |
+
+```sh
+shippanda review --trust    # shows the repo's command and asks you to type "yes"
+```
+
+Approval works only in your own terminal: an agent or a script can't give it. It covers that exact command in that repo, so if the command in `.shippanda.json` changes, you're asked again. Approvals are kept in `~/.config/shippanda/trusted.json` (`$XDG_CONFIG_HOME` and `SHIPPANDA_CONFIG_DIR` are respected) as fingerprints, not readable commands; delete the file to take them all back. A repo can still turn the review on with `onStop`, using your own command.
+
+Your own `config.json` takes the same `review` settings as `.shippanda.json`:
+
+```json
+{ "review": { "command": "claude -p", "onStop": true } }
+```
+
 ### Merge gate: `shippanda ship` and the GitHub Action
 
 `shippanda ship` makes one merge decision from everything above, and exits 1 when the branch isn't ready.

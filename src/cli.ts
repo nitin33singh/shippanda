@@ -51,11 +51,12 @@ Usage:
       worktree at --base, default: where the branch started) and on your code now.
       Proven only if it fails before and passes now. Your checkout isn't touched.
       Writes the result to the task capsule's Evidence. Exit 1 unless proven.
-  shippanda review [--base <ref>] [--run "<command>" | --import <file>] [--max-diff-lines <n>]
+  shippanda review [--base <ref>] [--run "<command>" | --import <file>] [--max-diff-lines <n>] [--trust]
       A compact brief for an independent reviewer: task, decisions, findings and diff,
       without the coding agent's conversation. --run pipes it to a command you choose
-      (or review.command in .shippanda.json); --import reads an answer you saved.
-      Findings are recorded for this diff: high ones fail ship.
+      (or your configured reviewer); --import reads an answer you saved.
+      Findings are recorded for this diff: high ones fail ship. A reviewer command from
+      the repo's .shippanda.json runs only after you approve it with --trust.
   shippanda init [--file <CLAUDE.md|AGENTS.md>] [--hooks | --auto-restart] [--skill] [--user] [--print]
       Add a few lines to CLAUDE.md / AGENTS.md that point the agent at ShipPanda's checks.
       --hooks merges the hooks and automatic restart into .claude/settings.json; with the
