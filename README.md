@@ -26,6 +26,7 @@
 <p align="center">
   <a href="#-try-it-in-30-seconds">Try it</a> ·
   <a href="#-fewer-tokens-less-money">Save tokens</a> ·
+  <a href="#-hand-it-a-whole-task">Run a task</a> ·
   <a href="#-what-it-catches">What it catches</a> ·
   <a href="#-how-it-works">How it works</a> ·
   <a href="https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md">Guide</a>
@@ -40,8 +41,8 @@ Coding agents are fast, but they forget, repeat themselves and say "done" too ea
 | | |
 |:---:|---|
 | 🧠<br>**Super intelligent** | Before writing anything, the agent is pointed to the functions and libraries you **already have**. Your spec's acceptance criteria (Spec Kit, OpenSpec, Kiro or your own) travel with the task, and a **fresh reviewer** judges the result from the diff, not from the agent's own story. |
-| ✅<br>**Quality code** | Every "tests pass" is checked against what **really ran after the last edit**. Copied code, leaked keys, lint and type errors go straight back to the agent while they're cheap to fix, and a **merge gate** holds the pull request until it's proven. |
-| 💸<br>**Fewer tokens, less money** | Every call re-sends the whole conversation. ShipPanda saves the task to a **~1k-token capsule** and the session restarts lean on its own, instead of paying for a 160k transcript on every step. Fewer redo rounds, fewer failed CI runs, and `stats` shows where your money goes. |
+| ✅<br>**Quality code** | Every "tests pass" is checked against what **really ran after the last edit**. Copied code, leaked keys, lint and type errors go straight back to the agent while they're cheap to fix. Hand it a whole task and it **keeps the agent working until ShipPanda's own checks pass**, and a **merge gate** holds the pull request until it's proven. |
+| 💸<br>**Fewer tokens, less money** | Every call re-sends the whole conversation. ShipPanda saves the task to a **~1k-token capsule** and the session restarts lean on its own, instead of paying for a 160k transcript on every step. A session that **crashes or hits a usage limit** picks up from a short note, not the whole old conversation, and every task run has a **hard budget**. |
 
 ## ⚡ Try it in 30 seconds
 
@@ -67,11 +68,48 @@ Files that changed since the capsule was saved are flagged, so the agent never w
 
 **When a session breaks off** (a crash, a closed terminal, a usage limit), the next one starts with a few lines on where it stopped: the files it changed and didn't commit, the check that was failing, the claims nobody proved. ShipPanda reads that from the old session's log on your machine, with no model call, so you don't need to reload the whole old conversation.
 
-**For longer tasks,** `shippanda run "<task>" --budget 5` works with Claude Code until ShipPanda's own checks pass, and never spends more than you set. Each attempt is a fresh, small session from the capsule; ShipPanda re-runs your tests itself and sends what still fails to the next attempt. Every run is recorded with its tokens and cost.
+**For whole tasks,** [`shippanda run`](#-hand-it-a-whole-task) works in small, fresh sessions from the start, within a budget you set.
 
 **Before coding,** `shippanda capsule new --task "…"` also lists existing functions and installed libraries that match the task, so the agent starts from code it can reuse instead of exploring.
 
 Run `npx shippanda stats` to see what restarting would have saved on your own sessions. It replays them and charges every cost of a restart: saving the task, re-reading files, and rebuilding the prompt cache.
+
+## 🏃 Hand it a whole task
+
+```sh
+shippanda run "Rate-limit /login: 5 failures per 15 min per IP" --budget 5
+```
+
+ShipPanda drives Claude Code for you and keeps going until the work is **proven**, not until the agent says it's done:
+
+1. **Small, fresh sessions.** Each attempt starts from the task capsule, never from a long transcript.
+2. **ShipPanda checks the result itself.** After each attempt it runs your tests, typecheck, lint and build with your project's own commands, checks the agent's claims, and runs the quality gate.
+3. **What still fails goes to the next attempt**, as a short list. No re-explaining, no re-exploring.
+4. **It stops when everything passes,** or when the attempts or the budget run out.
+
+```
+ShipPanda run: up to 4 attempt(s), budget $5.00
+Attempt 1/4: a fresh session from the capsule, up to $2.50…
+  the agent finished · $0.84 · 252s
+  Checking the result…
+  ShipPanda runs test: npm test
+  1 problem(s) left:
+   - test: fails (failed at 14:31:05)
+Attempt 2/4: a fresh session from the capsule, up to $2.08…
+  the agent finished · $0.39 · 110s
+  Checking the result…
+  ShipPanda runs test: npm test
+  ✔ All checks pass.
+
+ShipPanda run: done ✔ · 2 attempt(s) · $1.23 of $5.00
+```
+
+- **A hard budget.** `--budget` is required, and the run never spends more. While more attempts remain, one attempt may use at most half of what's left, so a single crash can't take it all.
+- **Crashes and usage limits don't start you over.** A crash restarts from the capsule; a usage limit pauses the run (or waits with `--wait-on-limit`) instead of burning attempts.
+- **Every run is recorded** with the cost, tokens and outcome of each attempt, so you can see what a task really cost.
+- **Your permissions stay yours.** The agent can only do what your Claude Code permissions allow; ShipPanda never turns those checks off. The [guide](https://github.com/nitin33singh/shippanda/blob/main/docs/guide.md#long-tasks-shippanda-run) shows how to allow your test commands.
+
+<sup>Example output. Uses Claude Code in headless mode (`claude -p`), with your own account.</sup>
 
 ## 🎯 What it catches
 
@@ -88,6 +126,8 @@ Run `npx shippanda stats` to see what restarting would have saved on your own se
 | 👀 | **Bugs a second pair of eyes would catch** | Hands an independent reviewer the task, the diff and the findings (never the agent's own story), and holds the merge on serious findings. |
 | 📦 | **Vulnerable dependencies** | Optional audit with npm audit, pip-audit, composer audit or osv-scanner before merging. |
 | 🧠 | **Sessions that forgot the task** | A small task capsule reloads in every new session, so the agent picks up where it left off. |
+| 💥 | **Sessions that broke off** | After a crash, a closed terminal or a usage limit, the next session is told what was left unfinished: uncommitted files, the failing check, the unproven claims. Read from the log, no model call. |
+| 🏁 | **"Done" when it isn't** | `shippanda run` doesn't take the agent's word for it: it re-runs your checks itself and sends the agent back until they pass. |
 | 🔍 | **Changes nobody asked for** | Files the task doesn't explain are flagged for the reviewer. |
 
 Every verdict comes from evidence: ✅ **verified**, ❌ **contradicted**, ⚠️ **unverified**. ShipPanda **never gives a ✅ without proof.**
@@ -146,7 +186,7 @@ shippanda init --hooks --skill   # rules, hooks, automatic restarts and the skil
 
 </details>
 
-- **When a session starts,** the task capsule loads, so the agent knows what it's doing without re-exploring.
+- **When a session starts,** the task capsule loads, so the agent knows what it's doing without re-exploring. If the last session broke off, a short note says where it stopped.
 - **After every edit,** real problems go straight back to the agent, while they're still cheap to fix. A duplicate is a friendly heads-up, mentioned once.
 - **When it says "done",** a claim your logs contradict sends it back to work, and a large session saves the task so you can restart lean. It never blocks twice in a row, so it can't trap your agent in a loop.
 - **In CI,** `npx shippanda check --base origin/main` fails the build on anything that must be fixed.
@@ -226,7 +266,8 @@ Anything it doesn't recognize shows as ⚠️ unverified, never as a false ✅.
 
 - **No AI verdicts.** Every result comes from rules and evidence, so the same log always gives the same answer. The optional reviewer is one you choose and run; its findings are shown as its own.
 - **Never a ✅ without proof.** When it can't tell, it says so. A benchmark of labelled sessions runs on every change, and a wrong ✅ fails the build.
-- **Nothing leaves your machine unless you say so.** No account, no uploads, no tracking. Only `pr --post` talks to GitHub, through your own `gh`, and only `ship --audit` looks up advisory databases. Secrets are never printed, and your prompts and conversations never go into a capsule.
+- **Nothing leaves your machine unless you say so.** No account, no uploads, no tracking. Only `pr --post` talks to GitHub, through your own `gh`, only `ship --audit` looks up advisory databases, and `run` starts Claude Code with your own account and permissions. Secrets are never printed, and your prompts and conversations never go into a capsule.
+- **You set the spend.** `shippanda run` needs a budget and never goes over it. Commands from a repo's own config never run until you approve them.
 - **Never in your way.** Hooks can't loop or crash your agent, and every finding can be accepted with a written reason.
 
 ## 📚 Learn more
